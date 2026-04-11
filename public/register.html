@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>Đăng ký thành viên | Guitar Center</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>body { background: #0f172a; font-family: 'Inter', sans-serif; }</style>
+</head>
+<body class="flex items-center justify-center min-h-screen text-white p-4">
+    <div class="bg-slate-800 p-8 rounded-2xl w-full max-w-md shadow-2xl border border-slate-700">
+        <h2 class="text-3xl font-bold text-center mb-6 bg-gradient-to-r from-emerald-400 to-blue-400 bg-clip-text text-transparent">Tạo Tài Khoản</h2>
+        
+        <form id="registerForm" class="space-y-4">
+            <div>
+                <label class="block text-xs text-gray-400 mb-1">Họ tên</label>
+                <input type="text" id="name" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-3 outline-none focus:border-emerald-500" placeholder="Nguyễn Văn A" required>
+            </div>
+            <div>
+                <label class="block text-xs text-gray-400 mb-1">Email</label>
+                <input type="email" id="email" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-3 outline-none focus:border-emerald-500" placeholder="a@gmail.com" required>
+            </div>
+            <div>
+                <label class="block text-xs text-gray-400 mb-1">Mật khẩu</label>
+                <input type="password" id="password" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-3 outline-none focus:border-emerald-500" placeholder="••••••••" required>
+            </div>
+            <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 py-3 rounded-lg font-bold transition-all mt-4">Xác Nhận Đăng ký</button>
+        </form>
+
+        <p class="text-center text-gray-400 mt-6 text-sm">
+            Đã có tài khoản? <a href="/login.html" class="text-emerald-400 hover:underline">Quay lại Đăng nhập</a>
+        </p>
+    </div>
+
+    <script>
+        document.getElementById('registerForm').onsubmit = async (e) => {
+            e.preventDefault();
+            const res = await fetch('/api/auth/register', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ 
+                    name: document.getElementById('name').value, 
+                    email: document.getElementById('email').value, 
+                    password: document.getElementById('password').value,
+                    role: 'student' // Mặc định là học viên
+                })
+            });
+            const data = await res.json();
+            if (res.ok) {
+                alert('Đăng ký ngon lành rồi! Đăng nhập đi ông.');
+                window.location.href = '/login.html';
+            } else {
+                alert('Lỗi: ' + data.message);
+            }
+        };
+    </script>
+</body>
+</html>

@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>Đăng nhập | Guitar Center</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>body { background: #0f172a; font-family: 'Inter', sans-serif; }</style>
+</head>
+<body class="flex items-center justify-center min-h-screen text-white">
+    <div class="bg-slate-800 p-8 rounded-2xl w-full max-w-md shadow-2xl border border-slate-700">
+        <h2 class="text-3xl font-bold text-center mb-8 bg-gradient-to-r from-blue-400 to-emerald-400 bg-clip-text text-transparent">Guitar Login</h2>
+        <form id="loginForm" class="space-y-6">
+            <input type="email" id="email" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-3 outline-none focus:border-blue-500" placeholder="Email (admin@gmail.com)" required>
+            <input type="password" id="password" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-3 outline-none focus:border-blue-500" placeholder="Mật khẩu" required>
+            <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 py-3 rounded-lg font-bold transition-all">Đăng Nhập</button>
+            <p class="text-center text-gray-400 mt-6 text-sm">
+    Chưa có tài khoản? 
+    <a href="/register.html" class="text-blue-400 hover:underline font-bold">Đăng ký ngay</a>
+</p>
+        </form>
+    </div>
+
+    <script>
+        document.getElementById('loginForm').onsubmit = async (e) => {
+            e.preventDefault();
+            const res = await fetch('/api/auth/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email: document.getElementById('email').value, password: document.getElementById('password').value })
+            });
+            const data = await res.json();
+            if (data.token) {
+                localStorage.setItem('token', data.token);
+                localStorage.setItem('userRole', data.user.role);
+                window.location.href = '/index.html';
+            } else { alert(data.message); }
+        };
+    </script>
+</body>
+</html>
