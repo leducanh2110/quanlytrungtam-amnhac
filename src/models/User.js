@@ -16,13 +16,11 @@ const userSchema = new mongoose.Schema({
 const bcrypt = require('bcryptjs');
 
 // Tự động mã hóa mật khẩu trước khi lưu vào DB
-// Tự động mã hóa mật khẩu trước khi lưu vào DB
 userSchema.pre('save', async function () {
     // Nếu mật khẩu không bị thay đổi thì thoát hàm
     if (!this.isModified('password')) return;
 
     try {
-        const bcrypt = require('bcryptjs');
         const salt = await bcrypt.genSalt(10);
         this.password = await bcrypt.hash(this.password, salt);
     } catch (error) {

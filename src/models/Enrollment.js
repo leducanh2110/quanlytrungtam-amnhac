@@ -16,6 +16,29 @@ const enrollmentSchema = new mongoose.Schema({
         enum: ['pending', 'confirmed', 'cancelled'], 
         default: 'pending' 
     },
+    enrollmentType: {
+        type: String,
+        enum: ['online', 'offline_class', 'offline_1v1'],
+        required: true,
+        default: 'online'
+    },
+    // Trỏ tới Lớp nếu chọn Học theo nhóm offline
+    classId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Class',
+        default: null
+    },
+    // Trỏ tới Giảng viên nếu chọn Học kèm 1v1 offline
+    teacherId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
+        default: null
+    },
+    // Thời gian học yêu cầu (chỉ dùng cho 1v1)
+    preferredTime: {
+        type: String,
+        default: ''
+    },
     enrolledAt: { type: Date, default: Date.now }
 }, { timestamps: true });
 

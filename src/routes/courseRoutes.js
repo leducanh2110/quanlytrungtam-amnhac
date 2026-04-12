@@ -6,6 +6,9 @@ const { protect, adminOnly } = require('../middlewares/authMiddleware');
 // Lấy danh sách khóa học
 router.get('/', courseController.getAllCourses);
 
+// Chi tiết khóa học (public)
+router.get('/:id', courseController.getCourseById);
+
 // Tạo khóa học mới (Cần bảo mật)
 router.post('/', protect, adminOnly, courseController.createCourse);
 
