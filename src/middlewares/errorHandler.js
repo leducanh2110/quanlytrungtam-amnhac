@@ -13,7 +13,7 @@ const notFound = (req, res, next) => {
 // Xử lý lỗi tập trung
 const errorHandler = (err, req, res, next) => {
     // Nếu status vẫn là 200 (chưa set) thì đổi thành 500
-    let statusCode = res.statusCode === 200 ? 500 : res.statusCode;
+    let statusCode = err.status || (res.statusCode === 200 ? 500 : res.statusCode);
     let message = err.message;
 
     // ================================================================
@@ -55,7 +55,9 @@ const errorHandler = (err, req, res, next) => {
     // Lỗi Multer: File quá lớn
     if (err.code === 'LIMIT_FILE_SIZE') {
         statusCode = 400;
-        message = 'File quá lớn! Giới hạn 50MB.';
+        message = req.originalUrl?.startsWith('/api/about') ? 'Ảnh giới thiệu tối đa 5 MB.' : req.originalUrl?.startsWith('/api/courses') ? 'Ảnh khóa học tối đa 5 MB.' : req.originalUrl?.startsWith('/api/auth/avatar') ? 'Ảnh đại diện tối đa 2MB.' : req.originalUrl?.startsWith('/api/tabs/')
+            ? 'File quá lớn! Giới hạn tài liệu tab là 15MB.'
+            : 'File quá lớn! Giới hạn 50MB.';
     }
 
     // Lỗi Multer: Loại file không hỗ trợ

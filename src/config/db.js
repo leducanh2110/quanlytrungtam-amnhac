@@ -5,10 +5,8 @@ const connectDB = async () => {
     const conn = await mongoose.connect(process.env.MONGODB_URI);
     console.log(`✅ MongoDB Connected: ${conn.connection.host}`);
   } catch (error) {
-    console.error(`❌ Error: ${error.message}`);
-    process.exit(1);
+    throw new Error('Database connection failed. Check MONGODB_URI and network configuration.');
   }
 };
 
-// QUAN TRỌNG: Ông phải có dòng này thì bên app.js mới dùng được
 module.exports = connectDB;

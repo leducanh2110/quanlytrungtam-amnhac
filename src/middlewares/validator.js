@@ -12,7 +12,6 @@ const handleValidation = (req, res, next) => {
             errors: errors.array().map((err) => ({
                 field: err.path,
                 message: err.msg,
-                value: err.value,
             })),
         });
     }
@@ -31,7 +30,7 @@ const registerRules = [
     body('email')
         .trim()
         .notEmpty().withMessage('Email không được trống!')
-        .isEmail().withMessage('Email không hợp lệ!')
+        .isEmail({ require_tld: false }).withMessage('Email không hợp lệ!')
         .normalizeEmail(),
 
     body('password')
@@ -55,7 +54,7 @@ const loginRules = [
     body('email')
         .trim()
         .notEmpty().withMessage('Email không được trống!')
-        .isEmail().withMessage('Email không hợp lệ!'),
+        .isEmail({ require_tld: false }).withMessage('Email không hợp lệ!'),
 
     body('password')
         .notEmpty().withMessage('Mật khẩu không được trống!'),
@@ -64,22 +63,62 @@ const loginRules = [
 // ================================================================
 // VALIDATION RULES — KHÓA HỌC
 // ================================================================
-const courseRules = [
-    body('title')
-        .trim()
-        .notEmpty().withMessage('Tên khóa học không được trống!')
-        .isLength({ max: 200 }).withMessage('Tên khóa học tối đa 200 ký tự!'),
+const courseValidationRules = (partial = false) => {
+    const title = body('title');
+    if (partial) title.optional();
+    return [
+        title.isString().withMessage('Tên khóa học phải là chuỗi!').bail()
+            .trim().notEmpty().withMessage('Tên khóa học không được trống!')
+            .isLength({ max: 200 }).withMessage('Tên khóa học tối đa 200 ký tự!'),
+        body('price').optional()
+            .isInt({ min: 0, max: Number.MAX_SAFE_INTEGER }).withMessage('Giá phải là số nguyên không âm!'),
+        body('duration').optional().trim()
+            .isLength({ max: 50 }).withMessage('Thời lượng tối đa 50 ký tự!'),
+        body('category').customSanitizer(value => value === '' ? null : value)
+            .optional({ values: 'null' })
+            .isString().withMessage('ID danh mục phải là chuỗi!').bail()
+            .isMongoId().withMessage('ID danh mục không hợp lệ!'),
+        body('teacherId').optional({ values: 'falsy' }).isString().bail()
+            .isMongoId().withMessage('Vui lòng chọn giảng viên từ danh sách.'),
+    ];
+};
+const courseRules = courseValidationRules();
+const courseUpdateRules = courseValidationRules(true);
 
-    body('price')
-        .optional()
-        .isNumeric().withMessage('Giá phải là số!')
-        .custom((value) => value >= 0).withMessage('Giá không được âm!'),
-
-    body('duration')
-        .optional()
-        .trim()
-        .isLength({ max: 50 }).withMessage('Thời lượng tối đa 50 ký tự!'),
+const courseFilterRules = [
+    query('search').optional().isString().withMessage('Từ khóa phải là chuỗi!').bail()
+        .trim().isLength({ max: 200 }).withMessage('Từ khóa tối đa 200 ký tự!'),
+    query('category').optional({ values: 'falsy' })
+        .isString().withMessage('ID danh mục phải là chuỗi!').bail()
+        .isMongoId().withMessage('ID danh mục không hợp lệ!'),
+    ...['minPrice', 'maxPrice'].map(field => query(field).optional({ values: 'falsy' })
+        .isString().withMessage('Giá lọc phải là một giá trị!').bail()
+        .isInt({ min: 0, max: Number.MAX_SAFE_INTEGER }).withMessage('Giá lọc phải là số nguyên không âm!')),
+    query('maxPrice').optional({ values: 'falsy' }).custom((value, { req }) => {
+        const min = req.query.minPrice;
+        if (min !== undefined && min !== '' && Number(min) > Number(value)) {
+            throw new Error('Giá tối đa phải lớn hơn hoặc bằng giá tối thiểu!');
+        }
+        return true;
+    }),
+    query('sort').optional({ values: 'falsy' })
+        .isString().withMessage('Cách sắp xếp phải là chuỗi!').bail()
+        .isIn(['price_asc', 'price_desc', 'newest']).withMessage('Cách sắp xếp không hợp lệ!'),
 ];
+
+const categoryRules = (partial = false) => {
+    const name = body('name');
+    if (partial) name.optional();
+    return [
+        name.isString().withMessage('Tên danh mục phải là chuỗi!').bail().trim()
+            .isLength({ min: 2, max: 100 }).withMessage('Tên danh mục phải từ 2-100 ký tự!')
+            .matches(/[a-zA-Z0-9\u00c0-\u024f\u1e00-\u1eff]/).withMessage('Tên danh mục phải có chữ hoặc số!'),
+        body('description').optional().isString().withMessage('Mô tả phải là chuỗi!').bail().trim()
+            .isLength({ max: 2000 }).withMessage('Mô tả tối đa 2000 ký tự!'),
+        body('order').optional().isInt({ min: Number.MIN_SAFE_INTEGER, max: Number.MAX_SAFE_INTEGER })
+            .withMessage('Thứ tự hiển thị phải là số nguyên!'),
+    ];
+};
 
 // ================================================================
 // VALIDATION RULES — BÀI TẬP
@@ -110,7 +149,7 @@ const assignmentRules = [
 
     body('attachmentLinks.*')
         .optional()
-        .isURL().withMessage('Link đính kèm không hợp lệ!'),
+        .isURL({ protocols: ['https'], require_protocol: true }).withMessage('Link đính kèm phải dùng HTTPS!'),
 ];
 
 // ================================================================
@@ -124,7 +163,7 @@ const paymentRules = [
     body('category')
         .notEmpty().withMessage('Phải chọn danh mục!')
         .isIn([
-            'hoc_phi', 'ban_san_pham', 'ban_khoa_hoc', 'thu_khac',
+            'hoc_phi', 'ban_khoa_hoc', 'thu_khac',
             'luong_giang_vien', 'thue_mat_bang', 'dien_nuoc',
             'mua_thiet_bi', 'marketing', 'bao_tri', 'chi_khac',
         ]).withMessage('Danh mục không hợp lệ!'),
@@ -152,36 +191,6 @@ const paymentRules = [
         .isMongoId().withMessage('ID khóa học không hợp lệ!'),
 ];
 
-// ================================================================
-// VALIDATION RULES — SẢN PHẨM
-// ================================================================
-const productRules = [
-    body('name')
-        .trim()
-        .notEmpty().withMessage('Tên sản phẩm không được trống!')
-        .isLength({ max: 300 }).withMessage('Tên sản phẩm tối đa 300 ký tự!'),
-
-    body('category')
-        .notEmpty().withMessage('Phải chọn danh mục!')
-        .isIn([
-            'guitar_acoustic', 'guitar_classic', 'guitar_electric', 'guitar_bass',
-            'ukulele', 'day_dan', 'pick', 'capo', 'tuner',
-            'bao_dan', 'day_deo', 'ampli', 'phu_kien_khac',
-        ]).withMessage('Danh mục sản phẩm không hợp lệ!'),
-
-    body('price')
-        .notEmpty().withMessage('Phải nhập giá!')
-        .isNumeric().withMessage('Giá phải là số!')
-        .custom((value) => value >= 0).withMessage('Giá không được âm!'),
-
-    body('stock')
-        .optional()
-        .isInt({ min: 0 }).withMessage('Tồn kho phải là số nguyên >= 0!'),
-
-    body('condition')
-        .optional()
-        .isIn(['new', 'used']).withMessage('Tình trạng phải là new hoặc used!'),
-];
 
 // ================================================================
 // VALIDATION RULES — MONGO ID (dùng cho params)
@@ -210,9 +219,11 @@ module.exports = {
     registerRules,
     loginRules,
     courseRules,
+    courseUpdateRules,
+    courseFilterRules,
+    categoryRules,
     assignmentRules,
     paymentRules,
-    productRules,
     mongoIdParam,
     gradeRules,
 };

@@ -1,0 +1,50 @@
+const { test, afterEach, mock } = require('node:test');
+const assert = require('node:assert/strict');
+const express = require('express');
+const crypto = require('crypto');
+const Checkout = require('../src/modules/payments/checkout.model.js');
+const User = require('../src/modules/users/model.js');
+const payments = require('../src/modules/payments/service.js');
+const q = data => ({ select() { return this; }, then(a, b) { return Promise.resolve(data).then(a, b); } });
+const id = 'a'.repeat(24), owner = 'b'.repeat(24), other = 'c'.repeat(24);
+afterEach(() => mock.restoreAll());
+test('new payable orders expire in 30 minutes; legacy orders are not assigned a new deadline on read', async () => {
+    const order = new Checkout({ kind: 'course', student: owner, enrollment: other, amount: 1000, reference: 'fixture', bank: 'Fixture', accountNumber: 'fixture' });
+    await order.validate(); assert.ok(Math.abs(order.expiresAt.getTime() - Date.now() - 1800000) < 2000);
+    const past = { ...order.toObject(), status: 'pending', expiresAt: new Date(Date.now() - 1000) };
+    assert.equal(payments.serializeCheckout(past).paymentState, 'expired'); assert.equal(payments.serializeCheckout(past).qrUrl, null);
+    assert.equal(payments.serializeCheckout({ ...past, status: 'paid' }).paymentState, 'paid');
+    assert.match(payments.serializeCheckout({ ...past, expiresAt: undefined }).qrUrl, /^https:/);
+});
+test('renewal preserves immutable price/reference and requires an owner or matching guest credential', async t => {
+    const token = 'd'.repeat(64);
+    const order = { _id: id, kind: 'cart', student: owner, status: 'pending', ready: true, amount: 12345, reference: 'GC-FIXTURE', bank: 'Fixture', accountNumber: 'fixture', expiresAt: new Date(0) };
+    const owns = filter => filter._id === id && filter.$or.some(value => (value.student && value.student === order.student) || (value.kind === order.kind && value.guestTokenHash === order.guestTokenHash));
+    mock.method(Checkout, 'findOne', filter => q(owns(filter) ? order : null));
+    let mutations = 0;
+    mock.method(Checkout, 'findOneAndUpdate', (filter, update) => {
+        assert.equal(filter.status, 'pending'); assert.deepEqual(Object.keys(update.$set), ['expiresAt']); mutations++;
+        if (!owns(filter) || order.status !== 'pending') return q(null);
+        Object.assign(order, update.$set); return q(order);
+    });
+    mock.method(require('jsonwebtoken'), 'verify', token => ({ id: token }));
+    mock.method(User, 'findById', id => q({ _id: id, role: 'student' }));
+    const app = express(); app.use(express.json()); app.use('/api/checkouts', require('../src/modules/payments/checkout.routes.js')); app.use(require('../src/middlewares/errorHandler.js').errorHandler);
+    const server = await new Promise(resolve => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
+    t.after(() => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); }));
+    const request = headers => fetch(`http://127.0.0.1:${server.address().port}/api/checkouts/${id}/renew`, { method: 'POST', headers });
+    assert.equal((await request({})).status, 404); assert.equal((await request({ Authorization: `Bearer ${other}` })).status, 404);
+    const renewed = await request({ Authorization: `Bearer ${owner}` }); assert.equal(renewed.status, 200);
+    const data = await renewed.json(); assert.equal(data.amount, 12345); assert.equal(data.reference, 'GC-FIXTURE'); assert.equal(data.paymentState, 'pending');
+    order.kind = 'digital'; order.student = undefined; order.guestTokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    assert.equal((await request({ 'X-Order-Token': 'e'.repeat(64) })).status, 404);
+    assert.equal((await request({ 'X-Order-Token': token })).status, 200);
+    order.status = 'paid'; const before = mutations;
+    assert.equal((await request({ 'X-Order-Token': token })).status, 200); assert.equal(mutations, before);
+});
+test('legacy encoded passwords authenticate and migrate without a bulk hash rewrite', async () => {
+    const bcrypt = require('bcryptjs');
+    const encoded = await bcrypt.hash('A&amp;b123', 4);
+    assert.deepEqual(await require('../src/modules/auth/passwords.js').verify('A&b123', encoded), { valid: true, legacy: true });
+    assert.equal((await require('../src/modules/auth/passwords.js').verify('wrong123', encoded)).valid, false);
+});

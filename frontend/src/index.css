@@ -1,76 +1,151 @@
-@import "tailwindcss";
+@import './fonts.css';
+@import 'tailwindcss';
+@import './styles/motion.css';
 
-/* ========== CUSTOM THEME ========== */
 @theme {
-  --color-primary: #2563eb;
-  --color-primary-dark: #1d4ed8;
-  --color-primary-light: #3b82f6;
-  --color-accent: #991b1b;
-  --color-accent-light: #b91c1c;
   --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+  --font-editorial: 'Lora', Georgia, serif;
+  --color-background: #fafaf8;
+  --color-surface: #ffffff;
+  --color-surface-muted: #f4f4f1;
+  --color-text-primary: #222222;
+  --color-text-secondary: #6e6e68;
+  --color-text-muted: #6e6e68;
+  --color-border: #e5e5e0;
+  --color-primary: #3f5c4b;
+  --color-primary-dark: #314a3b;
+  --color-primary-light: #edf2ee;
+  --color-accent: #3f5c4b;
+  --color-accent-light: #edf2ee;
+  --color-success: #39724f;
+  --color-warning: #9a6a24;
+  --color-error: #b54747;
+  --color-info: #426b8a;
+  --color-blue-50: #edf2ee;
+  --color-blue-100: #dfe9e1;
+  --color-blue-200: #c5d5c9;
+  --color-blue-300: #a4bdaa;
+  --color-blue-400: #7c9c85;
+  --color-blue-500: #52775e;
+  --color-blue-600: #3f5c4b;
+  --color-blue-700: #314a3b;
+  --color-blue-800: #293c30;
+  --color-blue-900: #24342a;
+  --color-blue-950: #18251e;
+  --color-slate-50: #fafaf8;
+  --color-slate-100: #f1f1ed;
+  --color-slate-200: #e5e5e0;
+  --color-slate-300: #d2d2cb;
+  --color-slate-400: #6e6e68;
+  --color-slate-500: #6e6e68;
+  --color-slate-600: #606059;
+  --color-slate-700: #484842;
+  --color-slate-800: #34342f;
+  --color-slate-900: #222222;
+  --color-slate-950: #191a17;
+  --color-purple-50: #f2f2ee;
+  --color-purple-100: #e8e9e1;
+  --color-purple-500: #777e69;
+  --color-purple-600: #636d57;
+  --color-purple-700: #505a45;
+  --color-emerald-50: #edf4ee;
+  --color-emerald-100: #ddeade;
+  --color-emerald-500: #4b805f;
+  --color-emerald-600: #39724f;
+  --color-emerald-700: #315d42;
+  --color-amber-50: #fcf7eb;
+  --color-amber-100: #f3e8ce;
+  --color-amber-500: #b18946;
+  --color-amber-600: #9a6a24;
+  --color-amber-700: #80571d;
+  --color-red-50: #fbf0ef;
+  --color-red-100: #f5dedb;
+  --color-red-500: #bd5852;
+  --color-red-600: #b54747;
+  --color-red-700: #993d3d;
+  --color-indigo-50: #edf2ee;
+  --color-indigo-100: #dfe9e1;
+  --color-indigo-200: #c5d5c9;
+  --color-indigo-300: #a4bdaa;
+  --color-indigo-400: #7c9c85;
+  --color-indigo-500: #52775e;
+  --color-indigo-600: #3f5c4b;
+  --color-indigo-700: #314a3b;
+  --color-indigo-800: #293c30;
+  --color-indigo-900: #24342a;
+  --color-indigo-950: #18251e;
+  --color-gray-50: #fafaf8;
+  --color-gray-100: #f1f1ed;
+  --color-gray-200: #e5e5e0;
+  --color-gray-300: #d2d2cb;
+  --color-gray-400: #6e6e68;
+  --color-gray-500: #6e6e68;
+  --color-gray-600: #606059;
+  --color-gray-700: #484842;
+  --color-gray-800: #34342f;
+  --color-gray-900: #222222;
+  --color-gray-950: #191a17;
+  --color-teal-50: #edf4ee;
+  --color-teal-100: #ddeade;
+  --color-teal-500: #4b805f;
+  --color-teal-600: #39724f;
+  --color-teal-700: #315d42;
+  --color-rose-50: #fbf0ef;
+  --color-rose-100: #f5dedb;
+  --color-rose-500: #bd5852;
+  --color-rose-600: #b54747;
+  --color-rose-700: #993d3d;
+  --color-green-50: #edf4ee;
+  --color-green-100: #ddeade;
+  --color-green-500: #4b805f;
+  --color-green-600: #39724f;
+  --color-green-700: #315d42;
+  --color-orange-50: #fcf7eb;
+  --color-orange-100: #f3e8ce;
+  --color-orange-500: #b18946;
+  --color-orange-600: #9a6a24;
+  --color-orange-700: #80571d;
 }
 
-/* ========== GLOBAL STYLES ========== */
-body {
-  font-family: var(--font-sans);
-  color: #111827;
-  background-color: #f9fafb;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+@layer base {
+  html { scroll-padding-top: 6rem; }
+  body { margin: 0; font-family: var(--font-sans); font-size: 14px; line-height: 1.65; color: var(--color-text-primary); background: var(--color-background); -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+  button, input, select, textarea { font: inherit; }
+  button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
+  button, a { touch-action: manipulation; }
+  button { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
+  input, select, textarea { font-size: 16px; }
+  select { appearance: none; padding-right: 2.5rem; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' fill='none' stroke='%23606059' stroke-width='1.6'%3E%3Cpath d='m5 7 4 4 4-4'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right .8rem center; }
+  textarea { resize: vertical; }
+  img { max-width: 100%; }
+  .grid > *, main, section { min-width: 0; }
+  ::selection { color: #222; background: #dfe9e1; }
 }
 
-/* ========== SCROLLBAR ========== */
-::-webkit-scrollbar {
-  width: 6px;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  background: #d1d5db;
-  border-radius: 3px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: #9ca3af;
-}
-
-/* ========== ANIMATIONS ========== */
-@keyframes fadeIn {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
+@layer components {
+  .page-shell { width: 100%; max-width: 82rem; margin-inline: auto; padding: 3rem 1.25rem 4.5rem; }
+  .eyebrow { font-size: 11px; text-transform: uppercase; font-weight: 600; letter-spacing: .16em; color: var(--color-primary); margin-bottom: .75rem; }
+  .page-heading { font-size: clamp(1.75rem, 3vw, 2.25rem); letter-spacing: -.04em; font-weight: 600; line-height: 1.25; color: var(--color-text-primary); }
+  .page-intro { margin-top: .75rem; color: var(--color-text-secondary); max-width: 43rem; font-size: 14px; line-height: 1.8; }
+  .editorial-heading { font-family: var(--font-editorial); font-weight: 400; letter-spacing: -.045em; line-height: 1.14; }
+  .link-button { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; gap: .5rem; padding: .65rem 1.25rem; border: 1px solid var(--color-primary); border-radius: 7px; background: var(--color-primary); color: white; font-size: 14px; font-weight: 500; transition: background-color .18s, border-color .18s; }
+  .link-button:hover { background: var(--color-primary-dark); border-color: var(--color-primary-dark); }
+  .link-button-secondary { background: transparent; border-color: var(--color-border); color: var(--color-text-primary); }
+  .link-button-secondary:hover { background: var(--color-surface-muted); border-color: #ccc; }
+  .section-rule { border-top: 1px solid var(--color-border); }
+  .workspace-main { min-height: calc(100dvh - 64px); }
+  .workspace-main > * { max-width: 1440px; margin-inline: auto; }
+  .workspace-main h1 { letter-spacing: -.035em; }
+  .workspace-main h2, .workspace-main h3 { letter-spacing: -.02em; }
+  .workspace-main input:not([type='checkbox']):not([type='radio']):not([type='file']), .workspace-main select { min-height: 42px; }
+  .form-section { padding-block: 1.5rem; border-top: 1px solid var(--color-border); }
 }
 
-.animate-fadeIn {
-  animation: fadeIn 0.3s ease-out forwards;
-}
-
-@keyframes slideIn {
-  from { opacity: 0; transform: translateX(-12px); }
-  to { opacity: 1; transform: translateX(0); }
-}
-
-.animate-slideIn {
-  animation: slideIn 0.25s ease-out forwards;
-}
-
-@keyframes slideInRight {
-  from { opacity: 0; transform: translateX(100%); }
-  to { opacity: 1; transform: translateX(0); }
-}
-
-.animate-slideInRight {
-  animation: slideInRight 0.3s ease-out forwards;
-}
-
-/* ========== SKELETON ========== */
-@keyframes shimmer {
-  0% { background-position: -200% 0; }
-  100% { background-position: 200% 0; }
-}
-
-.skeleton {
-  background: linear-gradient(90deg, #f3f4f6 25%, #e5e7eb 50%, #f3f4f6 75%);
-  background-size: 200% 100%;
-  animation: shimmer 1.5s infinite;
-  border-radius: 6px;
-}
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #cccfc6; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: #969d91; }
+@media (min-width: 640px) { .page-shell { padding-inline: 2rem; } }
+@media (max-width: 639px) { .page-shell { padding-top: 2rem; padding-bottom: 3rem; } }

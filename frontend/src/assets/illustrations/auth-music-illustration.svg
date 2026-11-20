@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="480" viewBox="0 0 600 480" fill="none" role="img" aria-labelledby="auth-title auth-description">
+  <title id="auth-title">Một khoảng lặng để học đàn</title>
+  <desc id="auth-description">Đàn guitar sáu dây nghiêng nhẹ cạnh một cuốn sổ nhạc mở, được vẽ bằng nét xanh mảnh trên nền trong suốt.</desc>
+  <defs>
+    <path id="auth-body" d="M-16-57C-42-60-66-48-75-26C-84-5-73 15-67 34C-61 55-83 74-100 100C-129 145-108 207-59 228C-25 243 25 243 59 228C108 207 129 145 100 100C83 74 61 55 67 34C73 15 84-5 75-26C66-48 42-60 16-57Z"/>
+    <g id="auth-strings">
+      <path d="M-9-234-18 135"/><path d="M-5.4-234-10.8 135"/><path d="M-1.8-234-3.6 135"/>
+      <path d="M1.8-234 3.6 135"/><path d="M5.4-234 10.8 135"/><path d="M9-234 18 135"/>
+    </g>
+    <clipPath id="auth-hole"><circle cy="54" r="29"/></clipPath>
+  </defs>
+
+  <path d="M148 188C181 166 222 177 251 200C279 222 290 259 311 288C336 325 344 368 311 398C279 430 209 436 168 413C122 386 117 340 122 303C127 260 116 213 148 188Z" fill="#A7B5A3" opacity=".18"/>
+  <g stroke="#3F5C4B" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M345 133C379 116 418 122 438 148C451 165 453 184 448 199" stroke-width="1.2" opacity=".35"/>
+    <path d="M361 149C386 139 410 144 423 161" stroke-width="1" opacity=".2"/>
+    <path d="M96 435C188 428 247 435 314 436C391 437 455 432 536 436" stroke-width="1.2" opacity=".28"/>
+  </g>
+
+  <g transform="translate(220 257) rotate(-12) scale(.66)" stroke="#3F5C4B" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <use href="#auth-body" fill="#F0EDE5"/>
+    <use href="#auth-body" transform="translate(0 7) scale(.94)" stroke-width="1" opacity=".4"/>
+    <path d="M39 37C61 45 70 65 58 89C49 105 34 111 23 105C35 88 39 66 36 54Z" fill="#A7B5A3" stroke="none" opacity=".5"/>
+    <path d="M-13-239H13L17 14H-17Z" fill="#F0EDE5"/>
+    <path d="M-10-233H10L13 12H-13Z" fill="#A7B5A3" fill-opacity=".25" stroke-width=".9"/>
+    <path d="M-13-213H13M-13-194H13M-13-175H13M-13-157H13M-14-141H14M-14-125H14M-14-110H14M-14-96H14M-14-83H14M-15-71H15M-15-59H15M-15-48H15M-15-38H15M-15-28H15M-16-18H16M-16-10H16M-16-1H16M-16 7H16" stroke-width="1" opacity=".6"/>
+    <g fill="#3F5C4B" stroke="none" opacity=".5">
+      <circle cy="-184" r="1.6"/><circle cy="-149" r="1.6"/><circle cy="-118" r="1.6"/><circle cy="-90" r="1.6"/>
+      <circle cx="-5" cy="-53" r="1.4"/><circle cx="5" cy="-53" r="1.4"/><circle cy="-23" r="1.4"/>
+    </g>
+    <path d="M-18-239-23-307Q-24-318-16-320H16Q24-318 23-307L18-239Z" fill="#F0EDE5"/>
+    <g fill="#F0EDE5" stroke-width="1.5">
+      <path d="M-22-301H-29M-21-281H-28M-20-261H-27M22-301H29M21-281H28M20-261H27"/>
+      <ellipse cx="-32" cy="-301" rx="4" ry="6"/><ellipse cx="-31" cy="-281" rx="4" ry="6"/><ellipse cx="-30" cy="-261" rx="4" ry="6"/>
+      <ellipse cx="32" cy="-301" rx="4" ry="6"/><ellipse cx="31" cy="-281" rx="4" ry="6"/><ellipse cx="30" cy="-261" rx="4" ry="6"/>
+    </g>
+    <g stroke-width=".9" opacity=".7">
+      <path d="M-9-234-11-301M-5.4-234-10-281M-1.8-234-9-261M9-234 11-301M5.4-234 10-281M1.8-234 9-261"/>
+      <circle cx="-11" cy="-301" r="2.3"/><circle cx="-10" cy="-281" r="2.3"/><circle cx="-9" cy="-261" r="2.3"/>
+      <circle cx="11" cy="-301" r="2.3"/><circle cx="10" cy="-281" r="2.3"/><circle cx="9" cy="-261" r="2.3"/>
+    </g>
+    <path d="M-13-234H13" stroke-width="3"/>
+    <circle cy="54" r="36" stroke-width="1" opacity=".65"/>
+    <circle cy="54" r="32.5" stroke-width=".9" opacity=".4"/>
+    <circle cy="54" r="29" fill="#3F5C4B" stroke="none"/>
+    <path d="M-41 129Q-20 133 0 129Q20 133 41 129L38 151Q20 154 0 151Q-20 154-38 151Z" fill="#3F5C4B" stroke-width="1.2"/>
+    <path d="M-28 135H28" stroke="#F0EDE5" stroke-width="2.5"/>
+    <g fill="#F0EDE5" stroke="none">
+      <circle cx="-18" cy="145" r="1.5"/><circle cx="-10.8" cy="145" r="1.5"/><circle cx="-3.6" cy="145" r="1.5"/>
+      <circle cx="3.6" cy="145" r="1.5"/><circle cx="10.8" cy="145" r="1.5"/><circle cx="18" cy="145" r="1.5"/>
+    </g>
+    <use href="#auth-strings" stroke-width=".9" opacity=".65"/>
+    <use href="#auth-strings" clip-path="url(#auth-hole)" stroke="#F0EDE5" stroke-width=".9" opacity=".85"/>
+  </g>
+
+  <!-- The open notebook is a second, quiet focal point, drawn in perspective. -->
+  <g stroke="#3F5C4B" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M299 347C338 335 374 336 408 351C442 333 479 333 516 344L532 435C491 424 450 427 414 443C375 428 338 429 300 443Z" fill="#F0EDE5" stroke-opacity=".6"/>
+    <path d="M300 340C338 329 374 330 407 345C442 327 479 327 515 338L530 427C489 416 449 420 414 436C375 421 337 423 300 436Z" fill="#FAFAF8"/>
+    <path d="M407 345 414 436" stroke-opacity=".45"/>
+    <g stroke-width=".85" opacity=".35">
+      <path d="M318 355C343 349 369 351 391 359M319 361C344 355 369 357 392 365M320 367C345 361 370 363 393 371M321 373C346 367 371 369 394 377M322 379C347 373 372 375 395 383"/>
+      <path d="M431 356C453 348 477 348 500 352M432 362C454 354 478 354 501 358M433 368C455 360 479 360 502 364M434 374C456 366 480 366 503 370M435 380C457 372 481 372 504 376"/>
+      <path d="M324 402C349 396 373 398 397 406M438 403C461 395 485 395 508 399"/>
+    </g>
+    <g stroke-width="1.1">
+      <path d="M341 367 339 351M365 369 363 353M450 366 448 349M480 364 478 347"/>
+      <path d="M339 351 363 353M448 349 478 347"/>
+    </g>
+    <g fill="#3F5C4B" stroke="none">
+      <ellipse cx="338" cy="367" rx="3.1" ry="2" transform="rotate(-18 338 367)"/>
+      <ellipse cx="362" cy="369" rx="3.1" ry="2" transform="rotate(-18 362 369)"/>
+      <ellipse cx="447" cy="366" rx="3.1" ry="2" transform="rotate(-18 447 366)"/>
+      <ellipse cx="477" cy="364" rx="3.1" ry="2" transform="rotate(-18 477 364)"/>
+    </g>
+  </g>
+</svg>

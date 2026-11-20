@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="640" viewBox="0 0 600 640" fill="none" role="img" aria-labelledby="home-title home-description">
+  <title id="home-title">Guitar và những đường ngân</title>
+  <desc id="home-description">Minh họa đàn guitar mộc sáu dây nghiêng trên một mảng xanh sage nhạt, với nét vẽ mảnh và những đường cong gợi âm thanh.</desc>
+  <defs>
+    <path id="home-body" d="M-17-59C-40-63-68-51-78-28C-88-5-77 15-70 34C-62 57-85 75-102 101C-134 152-109 212-61 233C-26 249 26 249 61 233C109 212 134 152 102 101C85 75 62 57 70 34C77 15 88-5 78-28C68-51 40-63 17-59Z"/>
+    <g id="home-strings">
+      <path d="M-9-234-18 137"/>
+      <path d="M-5.4-234-10.8 137"/>
+      <path d="M-1.8-234-3.6 137"/>
+      <path d="M1.8-234 3.6 137"/>
+      <path d="M5.4-234 10.8 137"/>
+      <path d="M9-234 18 137"/>
+    </g>
+    <clipPath id="home-hole"><circle cy="56" r="30"/></clipPath>
+  </defs>
+
+  <!-- A single quiet silhouette follows the instrument's lower curves. -->
+  <path d="M190 224C226 181 286 178 329 196C372 214 390 264 414 301C439 338 483 373 476 425C469 482 403 532 339 547C280 560 198 537 161 486C125 437 140 391 148 349C156 306 159 261 190 224Z" fill="#A7B5A3" opacity=".2"/>
+  <g stroke="#3F5C4B" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M139 160C112 194 107 233 119 267" stroke-width="1.3" opacity=".45"/>
+    <path d="M123 142C88 186 84 239 99 282" stroke-width="1.1" opacity=".22"/>
+    <path d="M114 592C199 586 271 587 349 593C389 596 421 597 455 593" stroke-width="1.1" opacity=".28"/>
+  </g>
+
+  <g transform="translate(302 351) rotate(23)" stroke="#3F5C4B" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Soundboard, binding and a restrained pickguard. -->
+    <use href="#home-body" fill="#F0EDE5"/>
+    <use href="#home-body" transform="translate(0 7) scale(.944)" stroke-width=".9" opacity=".4"/>
+    <path d="M41 38C62 43 75 65 62 91C54 108 35 116 23 108C34 94 40 76 38 62Z" fill="#A7B5A3" stroke="none" opacity=".55"/>
+    <path d="M-85 135C-99 165-80 201-55 212" stroke-width=".9" opacity=".2"/>
+
+    <!-- Eighteen frets, with the twelfth at the neck/body joint. -->
+    <path d="M-13-239H13L17 14H-17Z" fill="#F0EDE5"/>
+    <path d="M-10-233H10L13 12H-13Z" fill="#A7B5A3" fill-opacity=".25" stroke-width=".8"/>
+    <g stroke-width=".85" opacity=".65">
+      <path d="M-13-213.2H13M-13-193.5H13M-13-175H13M-13-157.4H13M-14-140.8H14M-14-125.2H14M-14-110.4H14M-14-96.4H14M-14-83.2H14M-15-70.8H15M-15-59.1H15M-15-48H15M-15-37.6H15M-15-27.7H15M-16-18.4H16M-16-9.6H16M-16-1.3H16M-16 6.5H16"/>
+    </g>
+    <g fill="#3F5C4B" stroke="none" opacity=".5">
+      <circle cy="-184" r="1.5"/><circle cy="-149" r="1.5"/><circle cy="-118" r="1.5"/><circle cy="-90" r="1.5"/>
+      <circle cx="-5" cy="-53" r="1.3"/><circle cx="5" cy="-53" r="1.3"/><circle cy="-23" r="1.3"/>
+    </g>
+
+    <!-- Three tuners per side; each string runs to its own post. -->
+    <path d="M-18-239-23-307Q-24-318-16-320H16Q24-318 23-307L18-239Z" fill="#F0EDE5"/>
+    <g fill="#F0EDE5" stroke-width="1.3">
+      <path d="M-22-301H-29M-21-281H-28M-20-261H-27M22-301H29M21-281H28M20-261H27"/>
+      <ellipse cx="-32" cy="-301" rx="4" ry="6"/><ellipse cx="-31" cy="-281" rx="4" ry="6"/><ellipse cx="-30" cy="-261" rx="4" ry="6"/>
+      <ellipse cx="32" cy="-301" rx="4" ry="6"/><ellipse cx="31" cy="-281" rx="4" ry="6"/><ellipse cx="30" cy="-261" rx="4" ry="6"/>
+    </g>
+    <g stroke-width=".8" opacity=".7">
+      <path d="M-9-234-11-301M-5.4-234-10-281M-1.8-234-9-261M9-234 11-301M5.4-234 10-281M1.8-234 9-261"/>
+      <circle cx="-11" cy="-301" r="2.3"/><circle cx="-10" cy="-281" r="2.3"/><circle cx="-9" cy="-261" r="2.3"/>
+      <circle cx="11" cy="-301" r="2.3"/><circle cx="10" cy="-281" r="2.3"/><circle cx="9" cy="-261" r="2.3"/>
+    </g>
+    <path d="M-13-234H13" stroke-width="3"/>
+
+    <!-- Rosette, bridge, saddle and exactly six continuous playing strings. -->
+    <circle cy="56" r="37" stroke-width="1" opacity=".65"/>
+    <circle cy="56" r="33.5" stroke-width=".8" opacity=".45"/>
+    <circle cy="56" r="30" fill="#222222" stroke="none"/>
+    <path d="M-42 131Q-20 135 0 131Q20 135 42 131L39 152Q20 156 0 153Q-20 156-39 152Z" fill="#3F5C4B" stroke-width="1.2"/>
+    <path d="M-28 137H28" stroke="#F0EDE5" stroke-width="2.5"/>
+    <g fill="#F0EDE5" stroke="none">
+      <circle cx="-18" cy="147" r="1.4"/><circle cx="-10.8" cy="147" r="1.4"/><circle cx="-3.6" cy="147" r="1.4"/>
+      <circle cx="3.6" cy="147" r="1.4"/><circle cx="10.8" cy="147" r="1.4"/><circle cx="18" cy="147" r="1.4"/>
+    </g>
+    <use href="#home-strings" stroke-width=".8" opacity=".65"/>
+    <use href="#home-strings" clip-path="url(#home-hole)" stroke="#F0EDE5" stroke-width=".8" opacity=".85"/>
+  </g>
+</svg>

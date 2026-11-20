@@ -1,0 +1,86 @@
+const assert = require('node:assert/strict');
+
+module.exports = async function ({ send, evaluate, view, wait, click, fill, screenshot, pass, state, courses, tabProducts, tabOrders, user }) {
+    const previous = { order: state.order, paid: state.paid, hasEnrollment: state.hasEnrollment };
+    const basket = () => evaluate('JSON.parse(localStorage.getItem("guitar-center-cart") || "[]")');
+    const addTab = async product => {
+        const selector = `[data-tab-product="${product._id}"]`;
+        await wait(`!!document.querySelector(${JSON.stringify(selector + ' button')})`);
+        await evaluate(`document.querySelector(${JSON.stringify(selector + ' button')}).click()`);
+        await wait(`!!document.querySelector(${JSON.stringify(selector + ' a[href="/cart"]')})`);
+    };
+    await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+    await evaluate('localStorage.removeItem("token"); localStorage.removeItem("user"); localStorage.removeItem("guitar-center-cart")');
+    await view('/tabs'); await addTab(tabProducts[0]); await addTab(tabProducts[1]);
+    assert.equal((await basket()).length, 2);
+    await view('/tabs'); await wait(`document.querySelectorAll('main a[href="/cart"]').length === 2`);
+    assert.equal((await basket()).length, 2);
+    await evaluate('(() => { const items = JSON.parse(localStorage.getItem("guitar-center-cart")); items.forEach(item => item.price = 1); localStorage.setItem("guitar-center-cart", JSON.stringify(items)); })()');
+    state.tabListUnavailable = true; await view('/cart'); await wait('!!document.querySelector("[role=alert]")');
+    state.tabListUnavailable = false; await click('Tải lại giỏ hàng');
+    await wait('document.querySelector("main").textContent.includes("80.000đ")');
+    state.hiddenTabId = tabProducts[1]._id; await view('/cart');
+    await wait('document.querySelector("main").textContent.includes("Sản phẩm không còn khả dụng")');
+    assert.equal(await evaluate('[...document.querySelectorAll("button")].find(b => b.textContent.trim() === "Thanh toán QR").disabled'), true);
+    state.hiddenTabId = ''; await view('/cart'); await wait(`!!document.querySelector('input[aria-label="Email nhận tài liệu"]')`);
+    assert.equal(await evaluate('localStorage.getItem("token")'), null);
+    for (const width of [1440, 390, 320]) {
+        await send('Emulation.setDeviceMetricsOverride', { width, height: width < 768 ? 844 : 1000, deviceScaleFactor: 1, mobile: width < 768 });
+        assert.ok(await evaluate('document.documentElement.scrollWidth <= innerWidth'));
+        await screenshot(`tab-cart-${width}`);
+    }
+    const before = state.tabRequests.length;
+    await fill('input[aria-label="Email nhận tài liệu"]', 'cart-buyer@example.test');
+    await fill('input[aria-label="Nhập lại email"]', 'mistake@example.test'); await click('Thanh toán QR');
+    await wait('document.querySelector("main").textContent.includes("Hai địa chỉ email chưa khớp")'); assert.equal(state.tabRequests.length, before);
+    await fill('input[aria-label="Nhập lại email"]', 'cart-buyer@example.test'); await click('Thanh toán QR');
+    await wait('location.pathname.includes("/tabs/orders/") && document.querySelector("main").textContent.includes("2 tab / bản nhạc")');
+    const order = tabOrders.at(-1), sent = state.tabRequests.at(-1);
+    assert.deepEqual(sent.body.productIds, tabProducts.map(item => item._id).sort()); assert.equal(sent.authorization, undefined); assert.equal(order.amount, 80000);
+    assert.equal((await basket()).length, 2); assert.ok(await evaluate('document.querySelectorAll("main img").length <= 1'));
+    assert.equal(state.tabRequests.length, before + 1); assert.match(order.qrUrl, /amount=80000/);
+    assert.equal(await evaluate(`document.querySelectorAll('[aria-label="Sản phẩm trong đơn"] li').length`), 2);
+    order.status = 'paid'; order.emailSentAt = new Date().toISOString();
+    await wait('document.querySelector("main").textContent.includes("Đã xác nhận thanh toán")');
+    await wait('JSON.parse(localStorage.getItem("guitar-center-cart")).length === 0');
+    assert.ok((await evaluate('document.querySelector("main").textContent')).includes('một email')); await screenshot('tab-cart-paid-mobile');
+    await view('/tabs'); await addTab(tabProducts[0]);
+    await view('/courses'); await click('Thêm vào giỏ hàng'); await wait('!!document.querySelector("[role=dialog] select")');
+    await evaluate('(() => { const s = document.querySelector("[role=dialog] select"); s.value = "self_paced"; s.dispatchEvent(new Event("change", {bubbles:true})); })()');
+    await click('Xác nhận thêm vào giỏ'); await wait('!document.querySelector("[role=dialog]")');
+    await view('/cart'); await wait('[...document.querySelectorAll("button")].some(b => b.textContent.trim() === "Đăng nhập để thanh toán" && !b.disabled)');
+    await click('Đăng nhập để thanh toán'); await wait('location.pathname === "/login"');
+    await fill('input[type=email]', 'student@example.com'); await fill('input[type=password]', 'secret123'); await click('Đăng nhập');
+    await wait(`location.pathname === "/cart" && !!document.querySelector('input[aria-label="Mã giảm giá"]')`);
+    await fill('input[aria-label="Mã giảm giá"]', 'TEST20'); await click('Áp dụng');
+    await wait('document.querySelector("main").textContent.includes("Đã áp dụng mã TEST20")');
+    await wait('document.querySelector("main").textContent.includes("110.000đ")');
+    await click('Thanh toán'); await wait('document.querySelector("main").textContent.includes("Đang chờ xác nhận tự động")');
+    assert.equal(state.order.amount, 110000); assert.equal(state.order.lineItems.length, 2);
+    assert.deepEqual(state.cartRequests.at(-1).items, [{ productId: tabProducts[0]._id }, { courseId: courses[0]._id, format: 'self_paced' }]);
+    state.paid = true; await wait('document.querySelector("main").textContent.includes("Đã xác nhận thanh toán")');
+    await wait('JSON.parse(localStorage.getItem("guitar-center-cart")).length === 0');
+    assert.ok((await evaluate('document.querySelector("main").textContent')).includes('gửi chung trong một email'));
+    await screenshot('mixed-cart-paid-mobile');
+    // The existing single-product purchase flow remains available.
+    await evaluate('localStorage.removeItem("token"); localStorage.removeItem("user")');
+    await view('/tabs'); await click('Mua ngay bằng QR'); await wait('!!document.querySelector("[role=dialog]")');
+    await fill('input[aria-label="Email nhận tài liệu"]', 'guest-buyer@example.com'); await fill('input[aria-label="Nhập lại email"]', 'guest-buyer@example.com');
+    await click('Tiếp tục thanh toán QR'); await wait('location.pathname.includes("/tabs/orders/")');
+    assert.equal(state.tabRequests.at(-1).body.productId, tabProducts[0]._id); assert.equal(state.tabRequests.at(-1).body.productIds, undefined);
+    const single = tabOrders.at(-1); single.status = 'paid'; single.emailSentAt = new Date().toISOString();
+    await wait('document.querySelector("main").textContent.includes("Đã xác nhận thanh toán")');
+    await click('Gửi lại tài liệu qua email'); await wait('document.querySelector("main").textContent.includes("Đã tiếp nhận yêu cầu gửi lại tài liệu.")');
+    // Legacy course-only carts still use course coupons and authenticated QR.
+    await evaluate(`localStorage.setItem('token','test-student'); localStorage.setItem('user',${JSON.stringify(JSON.stringify({ ...user, role: 'student' }))}); localStorage.setItem('guitar-center-cart',${JSON.stringify(JSON.stringify(courses.map(course => ({ courseId: course._id, title: course.title, price: course.price, format: 'self_paced' }))))})`);
+    await view('/cart'); await wait(`!!document.querySelector('input[aria-label="Mã giảm giá"]')`);
+    assert.equal(await evaluate(`!!document.querySelector('input[aria-label="Email nhận tài liệu"]')`), false);
+    await fill('input[aria-label="Mã giảm giá"]', 'TEST20'); await click('Áp dụng');
+    await wait('document.querySelector("main").textContent.includes("Đã áp dụng mã TEST20")'); await click('Thanh toán');
+    await wait('document.querySelector("main").textContent.includes("Đang chờ xác nhận tự động")');
+    assert.equal(state.order.amount, 240000); assert.ok(state.order.lineItems.every(line => line.course && !line.product));
+    state.paid = true; await wait('document.querySelector("main").textContent.includes("Đã xác nhận thanh toán")');
+    await wait('JSON.parse(localStorage.getItem("guitar-center-cart")).length === 0');
+    Object.assign(state, previous);
+    pass('guest multi-tab cart, mixed checkout, single-tab purchase/resend and legacy course-only checkout work; one QR, email confirmation, course coupons and paid-item removal verified');
+};

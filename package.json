@@ -2,13 +2,18 @@
   "name": "quan-ly-trung-tam-guitar",
   "version": "1.0.0",
   "description": "",
-  "main": "index.js",
+  "main": "src/server.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "start": "node src/app.js",
-    "dev": "nodemon src/app.js",
+    "test": "node --test",
+    "test:ui": "npm --prefix frontend run build && node scripts/ui/run.cjs",
+    "start": "node src/server.js",
+    "dev": "nodemon src/server.js",
     "dev:frontend": "cd frontend && npm run dev",
-    "dev:all": "concurrently -n \"BE,FE\" -c \"yellow,cyan\" \"npm run dev\" \"npm run dev:frontend\""
+    "dev:all": "concurrently -n \"BE,FE\" -c \"yellow,cyan\" \"npm run dev\" \"npm run dev:frontend\"",
+    "seed:admin": "node scripts/seed/admin.cjs",
+    "check:users": "node scripts/diagnostics/check-users.cjs",
+    "check:invariants": "node scripts/diagnostics/check-invariants.cjs",
+    "repair:order-owner": "node scripts/maintenance/repair-order-owner.cjs"
   },
   "keywords": [],
   "author": "",
@@ -28,7 +33,8 @@
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.4.1",
     "morgan": "^1.10.1",
-    "multer": "^2.1.1"
+    "multer": "^2.1.1",
+    "nodemailer": "^10.3.1"
   },
   "devDependencies": {
     "concurrently": "^9.2.1",
