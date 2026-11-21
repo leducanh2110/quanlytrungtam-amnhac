@@ -30,6 +30,7 @@ const summary = (index = 0) => ({ enrollment: enrollmentIds[index], enrollmentTy
     percentage: (index ? state.completeOther : state.complete).size * 50, completedThisWeek: (index ? state.completeOther : state.complete).size });
 const payment = () => state.order && ({ ...state.order, status: state.paid ? 'paid' : 'pending', emailSentAt: state.paid ? new Date().toISOString() : null });
 const learningFlags = () => {
+    if (state.pendingOnly) return { hasSelfPaced: false, hasLiveLearning: false, hasEnrollment: false, canUseLearning: false };
     const hasSelfPaced = state.studentGroup ? ['self', 'both'].includes(state.studentGroup) : state.hasEnrollment;
     const hasLiveLearning = state.studentGroup ? ['live', 'both'].includes(state.studentGroup) : !!state.liveMonthly;
     return { hasSelfPaced, hasLiveLearning, hasEnrollment: hasSelfPaced || hasLiveLearning, canUseLearning: hasSelfPaced || hasLiveLearning };
@@ -133,7 +134,8 @@ async function main() {
         state.hasEnrollment = true;
         res.json({ message: 'Đã kích hoạt khóa học.', enrollmentId: enrollmentIds[0], courseId: courses[0]._id, enrollmentType: 'online_self_paced' });
     });
-    app.post('/api/auth/login', (req, res) => res.json(req.body.email === 'admin@example.com' ? { token: 'test-admin', user: { ...user, role: 'admin' } } : { token: 'test-student', user }));
+    app.post('/api/auth/login', (req, res) => res.json(req.body.email === 'admin@example.com' ? { token: 'test-admin', user: { ...user, role: 'admin' } }
+        : req.body.email === 'empty@example.com' ? { token: 'test-empty', user: emptyBuyer } : { token: 'test-student', user }));
     app.post('/api/auth/register', (req, res) => res.status(201).json({ requiresEmailVerification: true, emailSent: true, message: 'Đăng ký thành công. Kiểm tra email để xác thực tài khoản trước khi đăng nhập.' }));
     app.post('/api/auth/resend-verification', (req, res) => res.json({ message: 'Vui lòng kiểm tra hộp thư và Spam.' }));
     app.post('/api/auth/forgot-password', (req, res) => res.json({ message: 'Nếu email đủ điều kiện, hệ thống sẽ gửi hướng dẫn.' }));
@@ -311,7 +313,7 @@ async function main() {
             _id: index ? `0123456789abcdef0123459${lessonIndex + 3}` : lesson._id,
             title: index ? ['Rải ngón', 'Luyện giai điệu'][lessonIndex] : lesson.title,
             chapterId: lectureChapters[index], hasUploadedVideo: true, originalName: 'guitar-lesson.webm', fileSize: 1024 })) }] }]));
-    app.get('/api/lectures/mine', (req, res) => res.json(courses.map((course, index) => ({ course, enrollmentId: enrollmentIds[index], canStudy: state.paid }))));
+    app.get('/api/lectures/mine', (req, res) => res.json(courses.map((course, index) => ({ course, enrollmentId: enrollmentIds[index], canStudy: state.paid && !state.lectureNeedsActivation }))));
     const lectureRead = (req, res, next) => {
         if (state.lectureAccessRevoked && !req.headers.authorization?.includes('admin')) return res.status(403).json({ message: 'Bạn không còn quyền xem bài giảng của khóa học này.' });
         next();
@@ -381,7 +383,7 @@ async function main() {
         state.orderQuery = req.query;
         const response = { total: 21, totalPages: 2, page: Number(req.query.page || 1), orders: [{ _id: 'order', reference: 'GC12345678901234567890', kind: 'cart',
             amount: 240000, originalAmount: 300000, discountAmount: 60000, couponCode: 'TEST20', status: state.paid ? 'paid' : 'pending',
-            createdAt: '2026-11-15T00:00:00Z', items: courses.map(course => ({ title: course.title })), enrollmentId: enrollmentIds[0] }] };
+            createdAt: '2026-11-15T00:00:00Z', items: courses.map(course => ({ title: course.title, courseId: course._id })), enrollmentId: enrollmentIds[0] }] };
         if (state.delayBuyerOrders) setTimeout(() => res.json(response), 1200); else res.json(response);
     });
     // Preview-only products and staff data; these never enter the application source.
@@ -552,12 +554,25 @@ async function main() {
             await fs.writeFile(path.join(screenshots, name + '.png'), Buffer.from(capture.data, 'base64'));
         };
         await send('Page.enable'); await send('Runtime.enable'); await send('Network.enable');
+        await send('Page.addScriptToEvaluateOnNewDocument', { source: require('./cart-fixture.cjs') });
         await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
         await send('Network.setBlockedURLs', { urls: ['*fonts.googleapis.com*', '*fonts.gstatic.com*', '*vietqr.app*'] });
+        if (process.argv.includes('--payment-learning-access')) {
+            await view('/'); await require('./scenarios/payment-learning-access.cjs')({ evaluate, view, wait, pass, state, courses, enrollmentIds, user });
+            assert.deepEqual(exceptions, []); await send('Browser.close'); closed = true; return;
+        }
+        if (process.argv.includes('--auth-controls')) {
+            await view('/'); await require('./scenarios/auth-controls.cjs')({ send, evaluate, view, wait, fill, pass, courses });
+            assert.deepEqual(exceptions, []); await send('Browser.close'); closed = true; return;
+        }
         const teacherClassesScenario = () => require('./scenarios/teacher-classes.cjs')({ send, evaluate, view, wait, click, fill, closeTopModal, screenshot, pass, state });
         const tabCartScenario = () => require('./scenarios/tab-cart.cjs')({ send, evaluate, view, wait, click, fill, closeTopModal, screenshot, pass, state, courses, tabProducts, tabOrders, user });
         const tabPrivacyScenario = () => require('./scenarios/tab-privacy.cjs')({ evaluate, view, wait, click, fill, pass, tabOrders, user });
         const cartSelectionScenario = () => require('./scenarios/cart-selection.cjs')({ send, evaluate, view, wait, click, fill, screenshot, pass, state, courses, tabProducts, tabOrders });
+        if (process.argv.includes('--cart-privacy')) {
+            await view('/'); await require('./scenarios/cart-privacy.cjs')({ evaluate, view, wait, click, fill, pass, tabProducts });
+            assert.deepEqual(exceptions, []); await send('Browser.close'); closed = true; return;
+        }
         const courseInstructorScenario = () => require('./scenarios/course-instructor.cjs')({ send, evaluate, view, wait, screenshot, pass, state, courses, teacherAccounts, coursePhoto });
         const motionScenario = () => require('./scenarios/motion.cjs')({ send, evaluate, view, wait, click, clickLabel, fill, closeTopModal, screenshot, pass, user });
         if (process.argv.includes('--tab-privacy')) {
@@ -707,19 +722,19 @@ async function main() {
             }
             assert.equal(await evaluate('document.querySelector(".fixed.inset-0.z-50 select").value'), '');
             assert.equal(await evaluate('[...document.querySelectorAll(".fixed.inset-0.z-50 button")].find(b => b.textContent.includes("Xác nhận thêm vào giỏ")).disabled'), true);
-            assert.equal(await evaluate('JSON.parse(localStorage.getItem("guitar-center-cart") || "[]").length'), i);
+            assert.equal(await evaluate('JSON.parse(window.__cartFixture.getItem("guitar-center-cart") || "[]").length'), i);
             if (i === 0) {
                 await evaluate('(() => { const select = document.querySelector(".fixed.inset-0.z-50 select"); select.value = "group"; select.dispatchEvent(new Event("change", { bubbles: true })); })()');
                 await wait('!![...document.querySelectorAll(".fixed.inset-0.z-50 a")].find(a => a.textContent.includes("Đến trang đăng ký"))');
-                assert.equal(await evaluate('JSON.parse(localStorage.getItem("guitar-center-cart") || "[]").length'), 0);
+                assert.equal(await evaluate('JSON.parse(window.__cartFixture.getItem("guitar-center-cart") || "[]").length'), 0);
             }
             await evaluate('(() => { const select = document.querySelector(".fixed.inset-0.z-50 select"); select.value = "self_paced"; select.dispatchEvent(new Event("change", { bubbles: true })); })()');
             await click('Xác nhận thêm vào giỏ');
             await wait('!document.querySelector(".fixed.inset-0.z-50 select")');
         }
-        assert.equal(await evaluate('JSON.parse(localStorage.getItem("guitar-center-cart")).every(item => item.format === "self_paced")'), true);
-        assert.equal(await evaluate('JSON.parse(localStorage.getItem("guitar-center-cart")).length'), 2); pass('course list metadata and persistent cart');
-        await evaluate('(() => { const items = JSON.parse(localStorage.getItem("guitar-center-cart")); delete items[1].format; localStorage.setItem("guitar-center-cart", JSON.stringify(items)); })()');
+        assert.equal(await evaluate('JSON.parse(window.__cartFixture.getItem("guitar-center-cart")).every(item => item.format === "self_paced")'), true);
+        assert.equal(await evaluate('JSON.parse(window.__cartFixture.getItem("guitar-center-cart")).length'), 2); pass('course list metadata and persistent cart');
+        await evaluate('(() => { const items = JSON.parse(window.__cartFixture.getItem("guitar-center-cart")); delete items[1].format; window.__cartFixture.setItem("guitar-center-cart", JSON.stringify(items)); })()');
         await view('/cart'); await wait(`!!document.querySelector('select[aria-label^="Hình thức học"]:not(:disabled)')`);
         assert.equal(await evaluate('[...document.querySelectorAll("button")].find(b => b.textContent.includes("Đăng nhập để thanh toán")).disabled'), true);
         await evaluate(`(() => { const select = document.querySelector('select[aria-label^="Hình thức học"]'); select.value = "self_paced"; select.dispatchEvent(new Event("change", { bubbles: true })); })()`);
@@ -1105,7 +1120,7 @@ async function main() {
         await screenshot('dashboard-mobile');
         await evaluate(`document.querySelector('button[aria-label="Đóng menu"]').click()`);
         await wait('!!document.querySelector("aside[inert]")'); pass('mobile dashboard navigation opens and closes without squeezing content');
-        await evaluate('localStorage.removeItem("guitar-center-cart")');
+        await evaluate('window.__cartFixture.removeItem("guitar-center-cart")');
         await view('/courses'); await wait('document.body.textContent.includes("Guitar Cơ Bản")');
         assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true); pass('mobile course layout');
         await screenshot('courses-mobile'); await click('Thêm vào giỏ hàng'); await wait('!!document.querySelector("[role=dialog]")'); await pause(200);

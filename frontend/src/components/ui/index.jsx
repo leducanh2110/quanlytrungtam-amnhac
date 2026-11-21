@@ -1,5 +1,6 @@
-import { forwardRef, useEffect, useId, useRef } from 'react';
+import { forwardRef, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { Eye, EyeOff } from 'lucide-react';
 
 let modalCount = 0;
 let bodyOverflowBeforeModals = '';
@@ -42,7 +43,7 @@ export function Button({ children, variant = 'primary', size = 'md', className =
   );
 }
 
-export const Input = forwardRef(({ label, error, icon: Icon, className = '', containerClassName = '', ...props }, ref) => {
+export const Input = forwardRef(({ label, error, icon: Icon, endAdornment, className = '', containerClassName = '', ...props }, ref) => {
   const generatedId = useId();
   const id = props.id || generatedId;
   return (
@@ -59,18 +60,34 @@ export const Input = forwardRef(({ label, error, icon: Icon, className = '', con
           id={id}
           aria-invalid={!!error || undefined}
           aria-describedby={error ? `${id}-error` : undefined}
-          className={`motion-field w-full ${Icon ? 'pl-10' : 'px-4'} py-2.5 rounded-lg border text-sm
+          className={`motion-field w-full ${Icon ? 'pl-10' : 'pl-4'} ${endAdornment ? 'pr-12' : 'pr-4'} py-2.5 rounded-lg border text-sm
             bg-white hover:border-gray-300 focus:bg-white
             ${error ? 'border-red-400 focus:border-red-500 focus:ring-2 focus:ring-red-500/20' : 'border-gray-200 focus:border-primary focus:ring-2 focus:ring-primary/15'}
             focus:outline-none placeholder:text-gray-400 ${className}`}
           {...props}
         />
+        {endAdornment && <div className="absolute inset-y-0 right-1 flex items-center">{endAdornment}</div>}
       </div>
       {error && <p id={`${id}-error`} className="mt-1.5 text-sm text-red-600">{error}</p>}
     </div>
   );
 });
 Input.displayName = 'Input';
+
+export const PasswordInput = forwardRef(({ label = 'Mật khẩu', ...props }, ref) => {
+  const [visible, setVisible] = useState(false);
+  const generatedId = useId();
+  const id = props.id || generatedId;
+  return <Input {...props} ref={ref} id={id} label={label} type={visible ? 'text' : 'password'} endAdornment={
+    <button type="button" disabled={props.disabled} aria-controls={id} aria-pressed={visible}
+      aria-label={`${visible ? 'Ẩn' : 'Hiện'} ${label.toLowerCase()}`}
+      className="icon-motion inline-flex h-10 w-10 items-center justify-center rounded-md text-slate-500 hover:bg-primary-light hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:opacity-50"
+      onMouseDown={event => event.preventDefault()} onClick={() => setVisible(value => !value)}>
+      {visible ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+    </button>
+  } />;
+});
+PasswordInput.displayName = 'PasswordInput';
 
 export function Badge({ children, variant = 'default', className = '' }) {
   const variants = {

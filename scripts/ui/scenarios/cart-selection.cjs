@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 
 module.exports = async function ({ send, evaluate, view, wait, click, fill, screenshot, pass, state, courses, tabProducts, tabOrders }) {
     const previous = { order: state.order, paid: state.paid, hasEnrollment: state.hasEnrollment };
-    const basket = () => evaluate('JSON.parse(localStorage.getItem("guitar-center-cart") || "[]")');
+    const basket = () => evaluate('JSON.parse(window.__cartFixture.getItem("guitar-center-cart") || "[]")');
     const selector = (type, id) => `[data-cart-item="${type}:${id}"] input[type="checkbox"]`;
     const toggle = async (type, id) => evaluate(`document.querySelector(${JSON.stringify(selector(type, id))}).click()`);
     const checked = (type, id) => evaluate(`document.querySelector(${JSON.stringify(selector(type, id))})?.checked`);
@@ -10,7 +10,7 @@ module.exports = async function ({ send, evaluate, view, wait, click, fill, scre
     const initial = [...courses.map(course => ({ courseId: course._id, title: course.title, price: course.price, format: 'self_paced' })),
         ...tabProducts.map(product => ({ type: 'tab', productId: product._id, title: product.title, price: product.price }))];
     await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
-    await evaluate(`localStorage.removeItem('token'); localStorage.removeItem('user'); localStorage.removeItem('guitar-center-cart-unselected'); localStorage.setItem('guitar-center-cart',${JSON.stringify(JSON.stringify(initial))})`);
+    await evaluate(`localStorage.removeItem('token'); localStorage.removeItem('user'); window.__cartFixture.removeItem('guitar-center-cart-unselected'); window.__cartFixture.setItem('guitar-center-cart',${JSON.stringify(JSON.stringify(initial))})`);
     await view('/cart'); await wait('document.querySelector("main").textContent.includes("380.000đ")');
     assert.equal(await evaluate('document.querySelectorAll("[data-cart-item] input[type=checkbox]").length'), 4, 'Every cart row needs a checkout selection');
     await click('Bỏ chọn tất cả');
@@ -41,7 +41,7 @@ module.exports = async function ({ send, evaluate, view, wait, click, fill, scre
     assert.equal(state.tabRequests.at(-1).authorization, undefined); assert.equal(tabOrders.at(-1).amount, 30000);
     assert.equal((await basket()).length, 4, 'Creating a QR must not remove unpaid products');
     tabOrders.at(-1).status = 'paid'; tabOrders.at(-1).emailSentAt = new Date().toISOString();
-    await wait('JSON.parse(localStorage.getItem("guitar-center-cart")).length === 3');
+    await wait('JSON.parse(window.__cartFixture.getItem("guitar-center-cart")).length === 3');
     assert.ok((await basket()).some(item => item.productId === tabProducts[1]._id));
     state.hiddenTabId = ''; await view('/cart');
     await wait('!!document.querySelector("[data-cart-pay]")'); await toggle('course', courses[0]._id);
@@ -59,14 +59,14 @@ module.exports = async function ({ send, evaluate, view, wait, click, fill, scre
     await wait('document.querySelector("main").textContent.includes("Đang chờ xác nhận tự động")');
     assert.deepEqual(state.cartRequests.at(-1).items, [{ courseId: courses[0]._id, format: 'self_paced' }]); assert.equal(state.order.amount, 80000);
     assert.equal(await evaluate('[...document.querySelectorAll("[data-cart-item] input[type=checkbox]")].every(input => input.disabled)'), true);
-    state.paid = true; await wait('JSON.parse(localStorage.getItem("guitar-center-cart")).length === 2');
+    state.paid = true; await wait('JSON.parse(window.__cartFixture.getItem("guitar-center-cart")).length === 2');
     await wait('!document.querySelector("[data-cart-pay]").disabled || document.querySelector("main").textContent.includes("Chọn ít nhất một sản phẩm")');
     await toggle('tab', tabProducts[1]._id); await wait(`!!document.querySelector('input[aria-label="Email nhận tài liệu"]')`);
     assert.equal(await currentTotal(), '50.000đ', 'The next purchase must not display the previous paid order total');
     await fill('input[aria-label="Email nhận tài liệu"]', 'selection@example.test'); await fill('input[aria-label="Nhập lại email"]', 'selection@example.test'); await click('Thanh toán QR');
     await wait('location.pathname.includes("/tabs/orders/")'); assert.equal(tabOrders.at(-1).amount, 50000); assert.deepEqual(state.tabRequests.at(-1).body.productIds, [tabProducts[1]._id]);
     tabOrders.at(-1).status = 'paid'; tabOrders.at(-1).emailSentAt = new Date().toISOString();
-    await wait('JSON.parse(localStorage.getItem("guitar-center-cart")).length === 1');
+    await wait('JSON.parse(window.__cartFixture.getItem("guitar-center-cart")).length === 1');
     assert.equal((await basket())[0].courseId, courses[1]._id);
     await view('/cart'); await wait('!!document.querySelector("[data-cart-pay]")');
     await evaluate(`document.querySelector('input[aria-label="Chọn tất cả sản phẩm"]').click()`);
@@ -74,7 +74,7 @@ module.exports = async function ({ send, evaluate, view, wait, click, fill, scre
     await wait('document.querySelector("main").textContent.includes("Đang chờ xác nhận tự động")');
     assert.equal(state.order.amount, 200000); assert.equal(state.cartRequests.at(-1).couponCode, undefined);
     assert.deepEqual(state.cartRequests.at(-1).items, [{ courseId: courses[1]._id, format: 'self_paced' }]);
-    state.paid = true; await wait('JSON.parse(localStorage.getItem("guitar-center-cart")).length === 0');
+    state.paid = true; await wait('JSON.parse(window.__cartFixture.getItem("guitar-center-cart")).length === 0');
     Object.assign(state, previous);
     pass('cart checkout selects one item or a subset, persists across login, recalculates coupons, ignores unselected invalid products and keeps all unpurchased items for later payments');
 };

@@ -27,11 +27,19 @@ export default function PublicShell() {
         })}</nav>
         <div className="flex items-center gap-1 sm:gap-3">
           <Link to="/cart" onClick={() => setMobile(false)} aria-label={`Giỏ hàng: ${items.length} khóa học`} className="icon-motion relative p-2.5 rounded-lg text-slate-600 hover:bg-slate-100"><ShoppingCart className="w-5 h-5" strokeWidth={1.6} />{!!items.length && <span className="absolute -top-0.5 -right-0.5 rounded-full bg-primary text-white text-[10px] min-w-4 h-4 text-center leading-4">{items.length}</span>}</Link>
-          {isAuthenticated ? <AccountMenu key={pathname} /> : <Link to="/login" className="hidden sm:inline-flex link-button !min-h-10 !px-4">Đăng nhập</Link>}
+          {isAuthenticated ? <AccountMenu key={pathname} /> : <div className="hidden sm:flex items-center gap-2 whitespace-nowrap">
+            <Link to="/login" className="link-button !min-h-10 !px-4">Đăng nhập</Link>
+            <Link to="/register" className="link-button link-button-secondary !min-h-10 !px-4">Đăng ký</Link>
+          </div>}
           <button className="icon-motion lg:hidden p-2.5 rounded-lg hover:bg-slate-100" type="button" aria-label={mobile ? 'Đóng menu' : 'Mở menu'} aria-expanded={mobile} aria-controls="public-mobile-nav" onClick={() => setMobile(value => !value)}>{mobile ? <X size={21} /> : <Menu size={21} />}</button>
         </div>
       </div>
-      {mobile && <nav id="public-mobile-nav" aria-label="Điều hướng trên điện thoại" className="menu-enter lg:hidden px-4 pb-4 pt-2 space-y-1 border-t border-border bg-background">{[...links, { to: isAuthenticated ? accountHome : '/login', text: isAuthenticated ? 'Tài khoản của tôi' : 'Đăng nhập' }, ...(!isAuthenticated ? [{ to: '/register', text: 'Tạo tài khoản' }] : [])].map(link => <Link key={link.to} to={link.to} onClick={() => setMobile(false)} className={`nav-motion block rounded-lg px-3 py-3 text-sm ${pathname === link.to ? 'bg-primary-light text-primary font-medium' : 'text-slate-700 hover:bg-slate-100'}`}>{link.text}</Link>)}</nav>}
+      {mobile && <nav id="public-mobile-nav" aria-label="Điều hướng trên điện thoại" className="menu-enter lg:hidden px-4 pb-4 pt-2 space-y-1 border-t border-border bg-background">{[...links, ...(isAuthenticated ? [{ to: accountHome, text: 'Tài khoản của tôi' }] : [])].map(link => <Link key={link.to} to={link.to} onClick={() => setMobile(false)} className={`nav-motion block rounded-lg px-3 py-3 text-sm ${pathname === link.to ? 'bg-primary-light text-primary font-medium' : 'text-slate-700 hover:bg-slate-100'}`}>{link.text}</Link>)}
+        {!isAuthenticated && <div className="flex gap-3 border-t border-border pt-3 !mt-3">
+          <Link to="/login" onClick={() => setMobile(false)} className="link-button flex-1">Đăng nhập</Link>
+          <Link to="/register" onClick={() => setMobile(false)} className="link-button link-button-secondary flex-1">Đăng ký</Link>
+        </div>}
+      </nav>}
     </header>
     <main id="main-content" className="flex-1"><PageTransition><Outlet /></PageTransition></main>
     <footer className="border-t border-border bg-surface-muted">

@@ -13,8 +13,8 @@ const query = data => ({ select() { return this; }, populate() { return this; },
 afterEach(() => mock.restoreAll());
 
 for (const type of ['online_1v1', 'online_group', 'offline_class', 'offline_1v1', 'online']) {
-    test(`${type} registration enables only live learning features`, async () => {
-        mock.method(Enrollment, 'find', filter => { assert.equal(filter.student, ids.student); assert.deepEqual(filter.status.$in, ['pending', 'confirmed']); return query([{ enrollmentType: type }]); });
+    test(`${type} confirmed registration enables only live learning features`, async () => {
+        mock.method(Enrollment, 'find', filter => { assert.equal(filter.student, ids.student); assert.equal(filter.status, 'confirmed'); return query([{ enrollmentType: type }]); });
         mock.method(Class, 'exists', async () => null);
         assert.deepEqual(await access.get(ids.student), { hasEnrollment: true, canUseLearning: true, hasSelfPaced: false, hasLiveLearning: true });
     });

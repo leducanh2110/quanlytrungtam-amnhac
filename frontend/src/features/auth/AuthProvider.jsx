@@ -2,6 +2,7 @@ import { Fragment, useState, useEffect, useCallback, useRef } from 'react';
 import { authService } from './api/auth.js';
 import { apiSession, invalidateApiSession, requireCurrentSession, setApiToken } from '../../lib/session.js';
 import { clearPurchaseSession, syncPurchaseSession } from '../tabs/purchaseSession.js';
+import { clearCartSession, prepareCartLogin, completeCartLogin } from '../cart/cartStorage.js';
 
 import { AuthContext } from './context.js';
 
@@ -28,6 +29,7 @@ export function AuthProvider({ children }) {
   const accessKey = `${token || ''}:${user?.id || ''}:${user?.role || ''}`;
   const logout = useCallback(() => {
     accessRequest.current.value++;
+    clearCartSession();
     clearPurchaseSession();
     localStorage.removeItem('token'); localStorage.removeItem('user'); setApiToken(null);
     setToken(null); setUser(null); setVerifiedToken(null); setSessionError('');
@@ -87,10 +89,11 @@ export function AuthProvider({ children }) {
   const login = async (email, password) => {
     const res = await authService.login({ email, password });
     const { token: newToken, user: userData } = res.data;
+    const guestCart = prepareCartLogin();
     clearPurchaseSession();
     localStorage.setItem('token', newToken);
     localStorage.setItem('user', JSON.stringify(userData));
-    setApiToken(newToken); setVerifiedToken(newToken); setSessionError('');
+    setApiToken(newToken); completeCartLogin(guestCart); setVerifiedToken(newToken); setSessionError('');
     setToken(newToken);
     setUser(userData);
     return userData;

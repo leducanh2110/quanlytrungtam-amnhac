@@ -147,8 +147,8 @@ test('course outlines are limited to the owners activated self-paced registratio
 test('student course listing includes multiple self-paced courses and activation state, excludes deleted courses', async t => {
     const { request } = await setup(t);
     mock.method(Enrollment, 'find', filter => {
-        assert.equal(filter.enrollmentType, 'online_self_paced'); assert.equal(filter.student, ids.student);
-        return query([{ _id: ids.enrollment, course: { _id: ids.course, title: 'One' }, status: 'confirmed', activatedAt: new Date() }, { _id: ids.other, course: { _id: ids.other, title: 'Two' }, status: 'pending' }, { course: null }]);
+        assert.equal(filter.enrollmentType, 'online_self_paced'); assert.equal(filter.student, ids.student); assert.equal(filter.status, 'confirmed');
+        return query([{ _id: ids.enrollment, course: { _id: ids.course, title: 'One' }, status: 'confirmed', activatedAt: new Date() }, { _id: ids.other, course: { _id: ids.other, title: 'Two' }, status: 'confirmed' }, { course: null }]);
     });
     const response = await request('/mine', { role: 'student' }); const data = await response.json();
     assert.equal(data.length, 2); assert.equal(data[0].canStudy, true); assert.equal(data[1].canStudy, false);

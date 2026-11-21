@@ -84,11 +84,11 @@ export default function SelfStudyLectures() {
   const courseId = params.get('course');
   if (courseId) return <LectureRoom key={courseId} courseId={courseId} back={() => setParams({})} />;
   return <div className="space-y-6">
-    <PageHeader title={<>Bài giảng</>} eyebrow={<>Tự học theo lộ trình</>} description={<>Chọn khóa tự học đã đăng ký, mở chương và xem video bài giảng.</>} />
-    {result.loading ? <p role="status">Đang tải khóa tự học...</p> : result.error ? <Card className="p-5"><p role="alert" className="text-red-600">{result.error}</p><Button variant="secondary" onClick={() => setRevision(value => value + 1)}>Tải lại khóa tự học</Button></Card> : !courses.length ? <Card className="p-8 text-center space-y-4"><BookOpen className="w-7 h-7 text-primary mx-auto" /><p>Bạn chưa đăng ký khóa tự học qua video.</p><Link className="text-blue-700 underline" to="/courses">Khám phá khóa tự học</Link></Card> : <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-5">
+    <PageHeader title={<>Bài giảng</>} eyebrow={<>Tự học theo lộ trình</>} description={<>Chọn khóa tự học đã thanh toán, mở chương và xem video bài giảng.</>} />
+    {result.loading ? <p role="status">Đang tải khóa tự học...</p> : result.error ? <Card className="p-5"><p role="alert" className="text-red-600">{result.error}</p><Button variant="secondary" onClick={() => setRevision(value => value + 1)}>Tải lại khóa tự học</Button></Card> : !courses.length ? <Card className="p-8 text-center space-y-4"><BookOpen className="w-7 h-7 text-primary mx-auto" /><p>Bạn chưa có khóa tự học đã thanh toán.</p><Link className="text-blue-700 underline" to="/courses">Khám phá khóa tự học</Link></Card> : <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-5">
       {courses.map(item => <Card key={item.course._id} className="p-5 sm:p-6 space-y-5 flex flex-col">
-        <FolderOpen className="w-7 h-7 text-primary" /><h2 className="font-semibold text-xl break-words">{item.course.title}</h2><p className="text-sm text-slate-500">{item.canStudy ? 'Đã kích hoạt · Sẵn sàng vào học' : 'Cần thanh toán và kích hoạt trước khi học'}</p>
-        {item.canStudy ? <Button className="self-start mt-auto" onClick={() => setParams({ course: item.course._id })}>Mở bài giảng</Button> : <Link className="text-blue-700 underline mt-auto" to={`/student/orders?enrollment=${item.enrollmentId}`}>Thanh toán & kích hoạt</Link>}
+        <FolderOpen className="w-7 h-7 text-primary" /><h2 className="font-semibold text-xl break-words">{item.course.title}</h2><p className="text-sm text-slate-500">{item.canStudy ? 'Đã kích hoạt · Sẵn sàng vào học' : 'Đã thanh toán · Kích hoạt khóa học để bắt đầu học'}</p>
+        {item.canStudy ? <Button className="self-start mt-auto" onClick={() => setParams({ course: item.course._id })}>Mở bài giảng</Button> : <Link className="text-blue-700 underline mt-auto" to="/activate">Kích hoạt khóa học</Link>}
       </Card>)}
     </div>}
   </div>;

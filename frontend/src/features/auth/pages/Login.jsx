@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { useAuth } from '../context.js';
-import { Button, Input } from '../../../components/ui/index.jsx';
+import { Button, Input, PasswordInput } from '../../../components/ui/index.jsx';
 import AuthLayout from '../../../components/layout/AuthLayout.jsx';
 import SEO from '../../../components/SEO.jsx';
 
@@ -62,9 +62,8 @@ export default function Login() {
               })}
             />
 
-            <Input
+            <PasswordInput
               label="Mật khẩu"
-              type="password"
               placeholder="••••••••"
               error={errors.password?.message}
               {...register('password', {

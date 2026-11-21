@@ -9,10 +9,13 @@ import CoursePurchases from '../../enrollments/components/CoursePurchases.jsx';
 const money = value => `${Number(value).toLocaleString('vi-VN')}đ`;
 const date = value => value ? new Date(value).toLocaleString('vi-VN') : '—';
 export default function OrderHistory() {
-  const { user, token, hasSelfPaced, hasLiveLearning } = useAuth();
+  const { user, token, hasSelfPaced, hasLiveLearning, refreshLearningAccess } = useAuth();
   const [filters, setFilters] = useState({ status: '', from: '', to: '', page: 1 });
   const [retry, setRetry] = useState(0);
-  const refreshOrders = useCallback(() => setRetry(value => value + 1), []);
+  const refreshOrders = useCallback(() => {
+    setRetry(value => value + 1);
+    refreshLearningAccess();
+  }, [refreshLearningAccess]);
   const invalidRange = filters.from && filters.to && filters.from > filters.to;
   const fetchOrders = useCallback(() => orderService.getMy(Object.fromEntries(Object.entries({ ...filters, limit: 20 }).filter(([, value]) => value !== ''))), [filters]);
   const { data, loading, error } = useRemoteData(JSON.stringify([user?.id, token, filters, retry]), fetchOrders, !invalidRange);
@@ -20,7 +23,7 @@ export default function OrderHistory() {
   const change = (key, value) => setFilters(current => ({ ...current, [key]: value, page: 1 }));
   return <div className="space-y-6">
     <PageHeader title={<>Lịch sử đơn hàng</>} description={<>Đơn khóa học và tab / bản nhạc mua bằng tài khoản của bạn.</>} />
-    {hasSelfPaced && <CoursePurchases onPaymentChanged={refreshOrders} />}
+    <CoursePurchases onPaymentChanged={refreshOrders} />
     <Card className="p-5 grid sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
       <Select label="Trạng thái" aria-label="Trạng thái đơn hàng" value={filters.status} onChange={e => change('status', e.target.value)} options={[{ value: '', label: 'Tất cả' }, { value: 'pending', label: 'Chờ thanh toán' }, { value: 'paid', label: 'Đã thanh toán' }]} />
       <Input label="Từ ngày" aria-label="Từ ngày" type="date" value={filters.from} onChange={e => change('from', e.target.value)} />
@@ -32,7 +35,7 @@ export default function OrderHistory() {
     {!invalidRange && <>
       <Table loading={loading} data={result.orders} emptyMessage="Bạn chưa có đơn hàng nào" columns={[
         { key: 'reference', title: 'Mã đơn', render: value => <span className="font-mono break-all">{value}</span> },
-        { key: 'items', title: 'Sản phẩm / khóa học', render: (items, row) => <div className="min-w-40 space-y-1">{items.map((item, index) => <p key={index}>{item.title}{item.courseId && hasSelfPaced && (row.kind === 'cart' || row.enrollmentType === 'online_self_paced') && <Link className="block text-blue-600 text-xs" to={`/student/lectures?course=${item.courseId}`}>Mở bài giảng →</Link>}</p>)}{row.tuitionId && hasLiveLearning && <Link className="text-blue-600 text-xs" to={`/student/tuition?fee=${row.tuitionId}`}>Xem học phí →</Link>}{row.enrollmentId && !row.tuitionId && hasLiveLearning && row.enrollmentType !== 'online_self_paced' && row.kind !== 'cart' && <Link className="text-blue-600 text-xs" to="/student/classes">Lớp học của tôi →</Link>}</div> },
+        { key: 'items', title: 'Sản phẩm / khóa học', render: (items, row) => <div className="min-w-40 space-y-1">{items.map((item, index) => <p key={index}>{item.title}{row.status === 'paid' && item.courseId && hasSelfPaced && (row.kind === 'cart' || row.enrollmentType === 'online_self_paced') && <Link className="block text-blue-600 text-xs" to={`/student/lectures?course=${item.courseId}`}>Mở bài giảng →</Link>}</p>)}{row.tuitionId && hasLiveLearning && <Link className="text-blue-600 text-xs" to={`/student/tuition?fee=${row.tuitionId}`}>Xem học phí →</Link>}{row.enrollmentId && !row.tuitionId && hasLiveLearning && row.enrollmentType !== 'online_self_paced' && row.kind !== 'cart' && <Link className="text-blue-600 text-xs" to="/student/classes">Lớp học của tôi →</Link>}</div> },
         { key: 'kind', title: 'Loại', render: (value, row) => value === 'digital' ? 'Tab & bản nhạc' : value === 'cart' ? row.items.some(item => item.productId) ? 'Khóa học & tab' : 'Giỏ khóa học' : value === 'tuition' ? 'Học phí tháng' : 'Khóa học' },
         { key: 'amount', title: 'Số tiền', render: (value, row) => <div className="whitespace-nowrap"><strong>{money(value)}</strong>{row.discountAmount > 0 && <><p className="text-xs text-gray-400"><del>{money(row.originalAmount)}</del></p><p className="text-xs text-green-700">Giảm {money(row.discountAmount)} · {row.couponCode}</p></>}</div> },
         { key: 'status', title: 'Trạng thái', render: value => <Badge variant={value === 'paid' ? 'success' : 'warning'}>{value === 'paid' ? 'Đã thanh toán' : 'Chờ thanh toán'}</Badge> },

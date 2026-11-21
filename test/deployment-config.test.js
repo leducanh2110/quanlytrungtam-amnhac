@@ -4,6 +4,10 @@ const { execFileSync } = require('node:child_process');
 const express = require('express');
 const { rateLimit } = require('express-rate-limit');
 const proxy = require('../src/config/proxy.js');
+const fs = require('node:fs');
+const path = require('node:path');
+const Ajv = require('ajv');
+const { rewritesSchema, getTransformedRoutes } = require('@vercel/routing-utils');
 const original = { ...process.env };
 afterEach(() => { mock.restoreAll(); process.env = { ...original }; });
 
@@ -53,32 +57,63 @@ test('a verified two-hop topology can be configured without trusting the whole h
     assert.equal((await response.json()).ip, '198.51.100.10');
 });
 
-function vercel(origin) {
-    const env = { ...process.env };
-    if (origin === undefined) delete env.RENDER_BACKEND_URL; else env.RENDER_BACKEND_URL = origin;
-    return JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e',
-        `try { const {config}=await import('./frontend/vercel.ts'); console.log(JSON.stringify({ok:true,config})); }
-         catch(error) { console.log(JSON.stringify({ok:false,message:error.message})); }`], { cwd: require('node:path').resolve(__dirname, '..'), env, encoding: 'utf8' }));
-}
+const frontend = path.resolve(__dirname, '../frontend');
+const vercel = () => JSON.parse(fs.readFileSync(path.join(frontend, 'vercel.json'), 'utf8'));
+const validateRewrites = new Ajv({ strict: false }).compile(rewritesSchema);
 
-test('Vercel reads its backend origin from environment and puts external rewrites before SPA fallback', () => {
-    const result = vercel('https://dat-fixture.onrender.com/');
-    assert.equal(result.ok, true);
-    assert.deepEqual(result.config.rewrites, [
-        { source: '/api/:path*', destination: 'https://dat-fixture.onrender.com/api/:path*' },
-        { source: '/uploads/:path*', destination: 'https://dat-fixture.onrender.com/uploads/:path*' },
-        { source: '/(.*)', destination: '/index.html' },
-    ]);
-    assert.equal(result.config.outputDirectory, 'dist'); assert.equal(result.config.buildCommand, 'npm run build');
-    assert.equal(result.config.installCommand, 'npm ci');
-    assert.equal(result.config.headers[0].headers[0].value, 'private, no-store');
+test('New Project can read static Vercel config without executing code or having deployment env yet', () => {
+    delete process.env.RENDER_BACKEND_URL;
+    const config = vercel();
+    const candidates = fs.readdirSync(frontend).filter(name => /^vercel\.(json|ts|js|mjs|cjs|mts|toml)$/.test(name));
+    assert.deepEqual(candidates, ['vercel.json']);
+    assert.equal(validateRewrites(config.rewrites), true, JSON.stringify(validateRewrites.errors));
+    assert.equal(getTransformedRoutes(config).error, null);
+    assert.equal(config.outputDirectory, 'dist'); assert.equal(config.buildCommand, 'npm run build');
+    assert.equal(config.installCommand, 'npm ci');
+    for (const rule of config.rewrites) assert.ok(typeof rule.destination === 'string' && rule.destination.length > 0);
+    for (const rule of config.rewrites.slice(0, 2)) assert.deepEqual(rule.env, ['RENDER_BACKEND_URL']);
+    assert.equal(config.headers[0].headers[0].value, 'private, no-store');
 });
 
-test('Vercel configuration fails safely before deploy if domain is missing, invalid or includes secrets', () => {
+test('official Vercel schema reproduces the reported missing destination error', () => {
+    const config = vercel(); delete config.rewrites[0].destination;
+    assert.equal(validateRewrites(config.rewrites), false);
+    assert.ok(validateRewrites.errors.some(error => error.keyword === 'required' && error.params.missingProperty === 'destination'));
+});
+
+test('official route compiler preserves nested API/uploads paths and SPA reload routing', () => {
+    const compiled = getTransformedRoutes(vercel()); assert.equal(compiled.error, null);
+    const cases = [
+        ['/api/auth/login', '$RENDER_BACKEND_URL/api/auth/login'],
+        ['/api/tabs/delivery/123/tab?token=fixture&item=456', '$RENDER_BACKEND_URL/api/tabs/delivery/123/tab?token=fixture&item=456'],
+        ['/uploads/course-images/fixture.jpg', '$RENDER_BACKEND_URL/uploads/course-images/fixture.jpg'],
+        ['/student/orders', '/index.html'], ['/courses/guitar', '/index.html'], ['/activate', '/index.html'],
+    ];
+    for (const [input, expected] of cases) {
+        const url = new URL(input, 'https://frontend.example.test');
+        const rule = compiled.routes.find(route => route.dest && new RegExp(route.src).test(url.pathname));
+        assert.ok(rule, input); const match = new RegExp(rule.src).exec(url.pathname);
+        const destination = rule.dest.replace(/\$(\d+)/g, (_, number) => match[Number(number)] || '') + url.search;
+        assert.equal(destination, expected);
+        if (input.startsWith('/api/') || input.startsWith('/uploads/')) assert.deepEqual(rule.env, ['RENDER_BACKEND_URL']);
+    }
+});
+
+function preflight(origin) {
+    const env = { ...process.env, VERCEL: '1' };
+    if (origin === undefined) delete env.RENDER_BACKEND_URL; else env.RENDER_BACKEND_URL = origin;
+    return JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e',
+        `try { await import('./frontend/scripts/validate-deployment.mjs'); console.log(JSON.stringify({ok:true})); }
+         catch(error) { console.log(JSON.stringify({ok:false,message:error.message})); }`], { cwd: path.resolve(__dirname, '..'), env, encoding: 'utf8' }));
+}
+
+test('Vercel build preflight accepts the actual backend and safely rejects bad runtime origins', () => {
+    assert.equal(preflight('https://quanlytrungtam-amnhac.onrender.com').ok, true);
     for (const origin of [undefined, '', 'http://localhost:5000', 'https://example.invalid',
-        'https://user:private-password@dat-fixture.onrender.com', 'https://dat-fixture.onrender.com/api',
-        'https://dat-fixture.onrender.com?token=private-token', 'https://dat-fixture.onrender.com/#private-token']) {
-        const result = vercel(origin); assert.equal(result.ok, false);
+        'https://dat-fixture.onrender.com/', 'https://user:private-password@dat-fixture.onrender.com',
+        'https://dat-fixture.onrender.com/api', 'https://dat-fixture.onrender.com?token=private-token',
+        'https://dat-fixture.onrender.com/#private-token']) {
+        const result = preflight(origin); assert.equal(result.ok, false);
         assert.match(result.message, /RENDER_BACKEND_URL/); assert.doesNotMatch(result.message, /private-password|private-token/);
     }
 });

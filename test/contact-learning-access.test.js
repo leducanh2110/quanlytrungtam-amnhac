@@ -17,14 +17,14 @@ afterEach(() => mock.restoreAll());
 
 test('students without enrollments or class membership have no learning navigation', async () => {
     mock.method(Enrollment, 'find', filter => {
-        assert.equal(filter.student, buyer); assert.deepEqual(filter.status.$in, ['pending', 'confirmed']); return query([]);
+        assert.equal(filter.student, buyer); assert.equal(filter.status, 'confirmed'); return query([]);
     });
     mock.method(Class, 'exists', async () => null);
     const res = response(); await access.get({ user: { id: buyer, role: 'student' } }, res, next);
     assert.deepEqual(res.data, emptyAccess);
 });
-test('a pending or confirmed enrollment enables learning navigation without granting paid content', async () => {
-    mock.method(Enrollment, 'find', () => query([{ enrollmentType: 'online_self_paced' }]));
+test('a confirmed enrollment enables learning navigation without bypassing activation', async () => {
+    mock.method(Enrollment, 'find', filter => { assert.equal(filter.status, 'confirmed'); return query([{ enrollmentType: 'online_self_paced' }]); });
     const fallback = mock.method(Class, 'exists', async () => null);
     const res = response(); await access.get({ user: { id: buyer, role: 'student' } }, res, next);
     assert.deepEqual(res.data, { hasEnrollment: true, canUseLearning: true, hasSelfPaced: true, hasLiveLearning: false }); assert.equal(fallback.mock.callCount(), 1);

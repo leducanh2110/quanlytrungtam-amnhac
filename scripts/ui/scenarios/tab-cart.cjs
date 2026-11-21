@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 
 module.exports = async function ({ send, evaluate, view, wait, click, fill, screenshot, pass, state, courses, tabProducts, tabOrders, user }) {
     const previous = { order: state.order, paid: state.paid, hasEnrollment: state.hasEnrollment };
-    const basket = () => evaluate('JSON.parse(localStorage.getItem("guitar-center-cart") || "[]")');
+    const basket = () => evaluate('JSON.parse(window.__cartFixture.getItem("guitar-center-cart") || "[]")');
     const addTab = async product => {
         const selector = `[data-tab-product="${product._id}"]`;
         await wait(`!!document.querySelector(${JSON.stringify(selector + ' button')})`);
@@ -10,12 +10,12 @@ module.exports = async function ({ send, evaluate, view, wait, click, fill, scre
         await wait(`!!document.querySelector(${JSON.stringify(selector + ' a[href="/cart"]')})`);
     };
     await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
-    await evaluate('localStorage.removeItem("token"); localStorage.removeItem("user"); localStorage.removeItem("guitar-center-cart")');
+    await evaluate('localStorage.removeItem("token"); localStorage.removeItem("user"); window.__cartFixture.removeItem("guitar-center-cart")');
     await view('/tabs'); await addTab(tabProducts[0]); await addTab(tabProducts[1]);
     assert.equal((await basket()).length, 2);
     await view('/tabs'); await wait(`document.querySelectorAll('main a[href="/cart"]').length === 2`);
     assert.equal((await basket()).length, 2);
-    await evaluate('(() => { const items = JSON.parse(localStorage.getItem("guitar-center-cart")); items.forEach(item => item.price = 1); localStorage.setItem("guitar-center-cart", JSON.stringify(items)); })()');
+    await evaluate('(() => { const items = JSON.parse(window.__cartFixture.getItem("guitar-center-cart")); items.forEach(item => item.price = 1); window.__cartFixture.setItem("guitar-center-cart", JSON.stringify(items)); })()');
     state.tabListUnavailable = true; await view('/cart'); await wait('!!document.querySelector("[role=alert]")');
     state.tabListUnavailable = false; await click('Tải lại giỏ hàng');
     await wait('document.querySelector("main").textContent.includes("80.000đ")');
@@ -42,7 +42,7 @@ module.exports = async function ({ send, evaluate, view, wait, click, fill, scre
     assert.equal(await evaluate(`document.querySelectorAll('[aria-label="Sản phẩm trong đơn"] li').length`), 2);
     order.status = 'paid'; order.emailSentAt = new Date().toISOString();
     await wait('document.querySelector("main").textContent.includes("Đã xác nhận thanh toán")');
-    await wait('JSON.parse(localStorage.getItem("guitar-center-cart")).length === 0');
+    await wait('JSON.parse(window.__cartFixture.getItem("guitar-center-cart")).length === 0');
     assert.ok((await evaluate('document.querySelector("main").textContent')).includes('một email')); await screenshot('tab-cart-paid-mobile');
     await view('/tabs'); await addTab(tabProducts[0]);
     await view('/courses'); await click('Thêm vào giỏ hàng'); await wait('!!document.querySelector("[role=dialog] select")');
@@ -59,7 +59,7 @@ module.exports = async function ({ send, evaluate, view, wait, click, fill, scre
     assert.equal(state.order.amount, 110000); assert.equal(state.order.lineItems.length, 2);
     assert.deepEqual(state.cartRequests.at(-1).items, [{ productId: tabProducts[0]._id }, { courseId: courses[0]._id, format: 'self_paced' }]);
     state.paid = true; await wait('document.querySelector("main").textContent.includes("Đã xác nhận thanh toán")');
-    await wait('JSON.parse(localStorage.getItem("guitar-center-cart")).length === 0');
+    await wait('JSON.parse(window.__cartFixture.getItem("guitar-center-cart")).length === 0');
     assert.ok((await evaluate('document.querySelector("main").textContent')).includes('gửi chung trong một email'));
     await screenshot('mixed-cart-paid-mobile');
     // The existing single-product purchase flow remains available.
@@ -72,7 +72,7 @@ module.exports = async function ({ send, evaluate, view, wait, click, fill, scre
     await wait('document.querySelector("main").textContent.includes("Đã xác nhận thanh toán")');
     await click('Gửi lại tài liệu qua email'); await wait('document.querySelector("main").textContent.includes("Đã tiếp nhận yêu cầu gửi lại tài liệu.")');
     // Legacy course-only carts still use course coupons and authenticated QR.
-    await evaluate(`localStorage.setItem('token','test-student'); localStorage.setItem('user',${JSON.stringify(JSON.stringify({ ...user, role: 'student' }))}); localStorage.setItem('guitar-center-cart',${JSON.stringify(JSON.stringify(courses.map(course => ({ courseId: course._id, title: course.title, price: course.price, format: 'self_paced' }))))})`);
+    await evaluate(`localStorage.setItem('token','test-student'); localStorage.setItem('user',${JSON.stringify(JSON.stringify({ ...user, role: 'student' }))}); window.__cartFixture.setItem('guitar-center-cart',${JSON.stringify(JSON.stringify(courses.map(course => ({ courseId: course._id, title: course.title, price: course.price, format: 'self_paced' }))))})`);
     await view('/cart'); await wait(`!!document.querySelector('input[aria-label="Mã giảm giá"]')`);
     assert.equal(await evaluate(`!!document.querySelector('input[aria-label="Email nhận tài liệu"]')`), false);
     await fill('input[aria-label="Mã giảm giá"]', 'TEST20'); await click('Áp dụng');
@@ -80,7 +80,7 @@ module.exports = async function ({ send, evaluate, view, wait, click, fill, scre
     await wait('document.querySelector("main").textContent.includes("Đang chờ xác nhận tự động")');
     assert.equal(state.order.amount, 240000); assert.ok(state.order.lineItems.every(line => line.course && !line.product));
     state.paid = true; await wait('document.querySelector("main").textContent.includes("Đã xác nhận thanh toán")');
-    await wait('JSON.parse(localStorage.getItem("guitar-center-cart")).length === 0');
+    await wait('JSON.parse(window.__cartFixture.getItem("guitar-center-cart")).length === 0');
     Object.assign(state, previous);
     pass('guest multi-tab cart, mixed checkout, single-tab purchase/resend and legacy course-only checkout work; one QR, email confirmation, course coupons and paid-item removal verified');
 };

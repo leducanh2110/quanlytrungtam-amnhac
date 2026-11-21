@@ -12,7 +12,7 @@ module.exports = async function ({ send, evaluate, view, wait, click, clickLabel
     const authenticate = role => evaluate(`localStorage.setItem('token',${JSON.stringify('test-' + role)});localStorage.setItem('user',${JSON.stringify(JSON.stringify({ ...user, role }))})`);
     await media('no-preference');
     await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
-    await evaluate('localStorage.removeItem("token");localStorage.removeItem("user");localStorage.removeItem("guitar-center-cart")');
+    await evaluate('localStorage.removeItem("token");localStorage.removeItem("user");window.__cartFixture.removeItem("guitar-center-cart")');
     await view('/'); await settle();
     await evaluate('window.motionHeader = document.querySelector("header"); true');
     await go('header nav a[href="/courses"]');

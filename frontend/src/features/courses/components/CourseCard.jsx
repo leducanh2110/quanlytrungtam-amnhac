@@ -6,10 +6,13 @@ import CourseImage from './CourseImage.jsx';
 
 export default function CourseCard({ course }) {
   const selfPaced = (course.onlineFormats || ['self_paced']).includes('self_paced');
+  const detailUrl = `/courses/${course.slug || course._id}`;
   return <Card hover className="h-full flex flex-col overflow-hidden">
-    <Link to={`/courses/${course.slug || course._id}`} aria-label={`Xem khóa học ${course.title}`}><CourseImage src={course.image} title={course.title} className="aspect-video border-b border-border" /></Link>
+    <Link to={detailUrl} aria-label={`Xem khóa học ${course.title}`}><CourseImage src={course.image} title={course.title} className="aspect-video border-b border-border" /></Link>
     <div className="p-5 sm:p-6 flex flex-1 flex-col">
-    <div className="flex justify-between items-center gap-3 pb-5 mb-5 border-b border-border"><span className="text-[10px] font-medium tracking-widest uppercase text-primary">{course.category?.name || 'DAT music center'}</span><ArrowUpRight size={18} strokeWidth={1.4} className="text-slate-400" aria-hidden="true" /></div>
+    <div className="flex justify-between items-center gap-3 pb-5 mb-5 border-b border-border"><span className="text-[10px] font-medium tracking-widest uppercase text-primary">{course.category?.name || 'DAT music center'}</span>
+      <Link to={detailUrl} aria-label={`Xem chi tiết khóa học ${course.title}`} title={`Xem chi tiết: ${course.title}`} className="icon-motion inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-primary-light hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"><ArrowUpRight size={18} strokeWidth={1.4} aria-hidden="true" /></Link>
+    </div>
     <div className="flex-1 flex flex-col gap-4">
       <div><Link className="text-xl leading-snug font-medium tracking-tight text-slate-900 hover:text-primary" to={`/courses/${course.slug || course._id}`}>{course.title}</Link><p className="text-sm text-slate-500 mt-3 line-clamp-2">{course.description || 'Khám phá nội dung và chọn hình thức học phù hợp với bạn.'}</p></div>
       <div className="flex flex-wrap gap-3 text-xs text-slate-500">{course.duration && <span className="flex items-center gap-1.5"><Clock className="w-3.5 h-3.5" />{course.duration}</span>}{course.teacherName && <span>GV: {course.teacherName}</span>}</div>

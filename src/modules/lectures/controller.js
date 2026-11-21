@@ -26,7 +26,7 @@ exports.prepareUpload = async (req, res, next) => {
 };
 exports.adminContent = endpoint(async (req, res) => res.json(L.outline(await L.course(req.params.courseId, true))));
 exports.mine = endpoint(async (req, res) => {
-    const docs = await Enrollment.find({ student: req.user.id, enrollmentType: 'online_self_paced', status: { $ne: 'cancelled' } })
+    const docs = await Enrollment.find({ student: req.user.id, enrollmentType: 'online_self_paced', status: 'confirmed' })
         .populate('course', 'title duration').sort({ createdAt: -1 });
     res.json(docs.filter(item => item.course).map(item => ({ enrollmentId: item._id, course: item.course,
         canStudy: item.status === 'confirmed' && !!item.activatedAt, activatedAt: item.activatedAt })));
