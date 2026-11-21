@@ -9,7 +9,7 @@ const code = () => `GC${crypto.randomBytes(10).toString('hex').toUpperCase()}`;
 const paymentConfig = () => {
     const groups = [
         { name: 'SePay', keys: ['SEPAY_ACCOUNT_NUMBER', 'SEPAY_BANK', 'SEPAY_WEBHOOK_API_KEY'] },
-        { name: 'gửi email', keys: ['SMTP_HOST', 'SMTP_FROM'] },
+        { name: 'gửi email', keys: require('../../shared/mail/config.js').requiredNames() },
         { name: 'địa chỉ website', keys: ['APP_URL'] },
     ];
     const missing = groups.map(group => ({ ...group,

@@ -12,6 +12,7 @@ const { notFound, errorHandler } = require('./middlewares/errorHandler.js');
 
 function createApp() {
     const app = express();
+    app.set('trust proxy', require('./config/proxy.js')());
     const storageOrigins = require('./shared/storage/objects.js').enabled() && process.env.B2_ENDPOINT
         ? [new URL(process.env.B2_ENDPOINT).origin] : [];
     app.get('/health/live', (req, res) => res.json({ status: 'ok' }));

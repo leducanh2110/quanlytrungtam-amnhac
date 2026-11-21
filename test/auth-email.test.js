@@ -59,7 +59,7 @@ test('SMTP failure releases its own token and allows retry; cooldown sends no ma
     mock.method(User, 'findOneAndUpdate', async () => user);
     const cleanup = mock.method(User, 'updateOne', async (filter, update) => { assert.ok(filter.resetTokenHash); assert.equal(update.$unset.resetSentAt, 1); });
     const send = mock.method(require('nodemailer'), 'createTransport', () => ({ sendMail: async () => { throw new Error('SMTP down'); } }));
-    await assert.rejects(email.issue(user, 'reset'), /SMTP down/); assert.equal(cleanup.mock.callCount(), 1);
+    await assert.rejects(email.issue(user, 'reset'), error => error.code === 'EMAIL_SMTP_ERROR'); assert.equal(cleanup.mock.callCount(), 1);
     mock.method(User, 'findOneAndUpdate', async () => null);
     assert.equal(await email.issue(user, 'reset'), false); assert.equal(send.mock.callCount(), 1);
 });

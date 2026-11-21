@@ -1,5 +1,6 @@
 const invalid = (code, configNames, message) => Object.assign(new Error(message), { code, configNames });
 module.exports = () => {
+    require('./proxy.js')();
     require('../shared/storage/objects.js').validate();
     const missing = ['MONGODB_URI', 'JWT_SECRET'].filter(key => !process.env[key]?.trim());
     if (missing.length) throw invalid('CONFIG_MISSING', missing, `Missing configuration names: ${missing.join(', ')}`);

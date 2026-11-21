@@ -3,7 +3,7 @@ const User = require('../users/model.js');
 const hash = token => crypto.createHash('sha256').update(token).digest('hex');
 
 const issue = async (user, purpose) => {
-    if (!process.env.SMTP_HOST || !process.env.SMTP_FROM || !process.env.APP_URL) throw new Error('Auth email is not configured');
+    require('../../shared/mail/config.js').validate();
     const base = new URL(process.env.APP_URL);
     if (!['http:', 'https:'].includes(base.protocol)) throw new Error('APP_URL must use HTTP or HTTPS');
     const verify = purpose === 'verification';
