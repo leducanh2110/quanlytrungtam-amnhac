@@ -5,6 +5,7 @@ const TabProduct = require('./model.js');
 const Checkout = require('../payments/checkout.model.js');
 const payments = require('../payments/service.js');
 const tabPurchases = require('./purchases.js');
+const { checkoutOwner, ownsCheckout } = require('../payments/ownership.js');
 const { directory } = require('./upload.js');
 const endpoint = fn => async (req, res, next) => {
     try { await fn(req, res); } catch (error) {
@@ -23,8 +24,8 @@ const tokenHash = req => {
     return typeof token === 'string' && /^[a-f0-9]{64}$/.test(token) ? hash(token) : null;
 };
 const authorizedOrder = req => {
-    const token = tokenHash(req);
-    return token ? Checkout.findOne({ _id: req.params.id, kind: 'digital', guestTokenHash: token })
+    const owner = checkoutOwner(req);
+    return owner ? Checkout.findOne({ _id: req.params.id, kind: 'digital', ...owner })
         .select('+digitalDelivery +digitalItems') : Promise.resolve(null);
 };
 
@@ -45,6 +46,7 @@ exports.save = endpoint(async (req, res) => {
     product.demoVideoUrl = demoVideoUrl;
     product.active = active !== false && active !== 'false';
     if (req.file) product.tabFilename = req.file.filename;
+    if (req.file) await require('../../shared/storage/objects.js').persist(req.file.path, req.file.mimetype);
     await product.save();
     // Older files stay private for previously purchased order snapshots.
     res.status(req.params.id ? 200 : 201).json(productPublic(product));
@@ -60,6 +62,7 @@ exports.createOrder = endpoint(async (req, res) => {
         && tabPurchases.itemsOf(order).map(item => String(item.product?._id || item.product)).sort().join(',') === ids.join(',');
     let order = await Checkout.findOne({ guestTokenHash }).select('+digitalDelivery +digitalItems');
     if (order) {
+        if (!ownsCheckout(order, req)) return res.status(404).json({ message: 'Không tìm thấy đơn của bạn.' });
         if (!sameOrder(order)) {
             return res.status(409).json({ message: 'Thông tin đã được chốt cho đơn này. Vui lòng tạo đơn mới nếu cần thay đổi.' });
         }
@@ -72,7 +75,7 @@ exports.createOrder = endpoint(async (req, res) => {
     try {
         const single = digitalItems[0];
         order = await Checkout.create({ kind: 'digital', ...(ids.length === 1 ? { product: single.product } : {}),
-            ...(req.user?.role === 'student' ? { student: req.user.id } : {}),
+            ...(req.user ? { student: req.user.id } : {}),
             customerEmail: email.trim(), customerName: name?.trim() || '', guestTokenHash,
             reference: payments.code(), amount, originalAmount: amount, ...config,
             lineItems: tabPurchases.publicItems({ digitalItems }),
@@ -84,6 +87,7 @@ exports.createOrder = endpoint(async (req, res) => {
         if (error.code !== 11000) throw error;
         order = await Checkout.findOne({ guestTokenHash }).select('+digitalDelivery +digitalItems');
         if (!order) throw error;
+        if (!ownsCheckout(order, req)) return res.status(404).json({ message: 'Không tìm thấy đơn của bạn.' });
         if (!sameOrder(order)) {
             return res.status(409).json({ message: 'Phiên mua hàng đã được dùng cho đơn khác.' });
         }
@@ -91,12 +95,14 @@ exports.createOrder = endpoint(async (req, res) => {
     res.status(201).json(guestOrder(order));
 });
 exports.status = endpoint(async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
     const order = await authorizedOrder(req);
     if (!order) return res.status(404).json({ message: 'Không tìm thấy đơn hoặc thiếu mã truy cập của trình duyệt này.' });
     res.set('Cache-Control', 'no-store');
     res.json(guestOrder(order));
 });
 exports.resend = endpoint(async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
     const order = await authorizedOrder(req);
     if (!order || order.status !== 'paid') return res.status(404).json({ message: 'Không tìm thấy đơn đã thanh toán.' });
     if (order.emailSentAt && Date.now() - order.emailSentAt.getTime() < 60000) {
@@ -124,6 +130,11 @@ exports.download = endpoint(async (req, res) => {
     if (req.params.asset !== 'tab') return res.status(404).json({ message: 'Không tìm thấy tài liệu.' });
     const filename = path.basename(item.tabFilename);
     const location = path.join(directory, filename);
+    const objects = require('../../shared/storage/objects.js');
+    if (objects.enabled()) {
+        res.attachment(tabPurchases.filenameFor(order, item, index));
+        if (await objects.redirect(req, res, location)) return;
+    }
     if (!fs.existsSync(location)) return res.status(404).json({ message: 'Tài liệu tạm thời không khả dụng. Vui lòng liên hệ admin.' });
     res.download(location, tabPurchases.filenameFor(order, item, index));
 });

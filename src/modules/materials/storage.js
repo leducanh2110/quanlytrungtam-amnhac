@@ -35,6 +35,7 @@ async function validate(file) {
 }
 const url = file => `/private/material-files/${file.filename}`;
 async function remove(fileUrl) {
+    if (require('../../shared/storage/objects.js').enabled()) return;
     if (!fileUrl) return;
     const target = location(fileUrl);
     try { await fs.unlink(target); }
@@ -46,6 +47,7 @@ async function remove(fileUrl) {
     }
 }
 async function retryCleanup() {
+    if (require('../../shared/storage/objects.js').enabled()) return;
     const Model = require('../../shared/storage/cleanup.model.js');
     for (const item of await Model.find().limit(20)) {
         try { await fs.unlink(location(item.fileUrl)).catch(error => { if (error.code !== 'ENOENT') throw error; }); await Model.deleteOne({ _id: item._id }); }

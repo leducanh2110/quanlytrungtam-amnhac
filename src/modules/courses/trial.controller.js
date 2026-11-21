@@ -24,6 +24,7 @@ exports.upload = endpoint(async (req, res) => {
     const doc = req.trialCourse, previous = doc.trialVideo?.filename;
     doc.trialVideo = { title: title.trim(), filename: req.file.filename, originalName: req.file.originalname,
         mimeType: req.file.mimetype, size: req.file.size, updatedAt: new Date() };
+    await require('../../shared/storage/objects.js').persist(req.file.path, req.file.mimetype);
     await doc.save(); req.file = null;
     await trials.remove(previous);
     res.json(trials.metadata(doc, true));
@@ -38,6 +39,7 @@ exports.video = endpoint(async (req, res) => {
     if (!video) throw fail(404, 'Khóa học chưa có video học thử.');
     res.set({ 'Content-Type': video.mimeType, 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': 'inline' });
     try {
+        if (await require('../../shared/storage/objects.js').video(req, res, trials.location(video.filename))) return;
         await new Promise((resolve, reject) => res.sendFile(trials.location(video.filename), { cacheControl: false, lastModified: false, etag: false }, error => error ? reject(error) : resolve()));
     } catch (error) {
         if (error.code === 'ENOENT') throw fail(404, 'Video học thử không còn khả dụng.');

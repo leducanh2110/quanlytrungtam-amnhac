@@ -34,6 +34,8 @@ async function resolveFile(req, res) {
     try { file = storage.location(material.fileUrl); } catch { res.status(404).json({ message: 'File không tồn tại trên server!' }); return; }
     const privateRoot = storage.directory;
     const inside = file => insideUploads(file) || (!!path.relative(privateRoot, file) && !path.relative(privateRoot, file).startsWith('..') && !path.isAbsolute(path.relative(privateRoot, file)));
+    const format = formats[path.extname(material.fileUrl).toLowerCase()];
+    if (await require('../../shared/storage/objects.js').remote(file)) return { material, file, mime: format && format[0] === material.fileType ? format[1] : null };
     try {
         file = await fs.realpath(file);
         if (!inside(file) || !(await fs.stat(file)).isFile()) {
@@ -43,7 +45,6 @@ async function resolveFile(req, res) {
         if (!['ENOENT', 'ENOTDIR'].includes(error.code)) throw error;
         res.status(404).json({ message: 'File không tồn tại trên server!' }); return;
     }
-    const format = formats[path.extname(material.fileUrl).toLowerCase()];
     return { material, file, mime: format && format[0] === material.fileType ? format[1] : null };
 }
 
@@ -59,10 +60,15 @@ function sendFile(inline) {
             res.attachment(material.originalName || path.basename(file));
             if (inline) res.set('Content-Disposition', res.get('Content-Disposition').replace(/^attachment/, 'inline'));
             res.type(mime || 'application/octet-stream');
+            const objects = require('../../shared/storage/objects.js');
+            if (mime?.startsWith('video/') ? await objects.video(req, res, file) : await objects.redirect(req, res, file)) return;
             res.sendFile(file, { cacheControl: false }, error => {
                 if (error && !req.aborted && !res.headersSent) next(error);
             });
-        } catch (error) { next(error); }
+        } catch (error) {
+            if (res.headersSent || res.destroyed) return res.destroy();
+            next(error);
+        }
     };
 }
 

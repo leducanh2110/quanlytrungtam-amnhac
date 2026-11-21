@@ -1,16 +1,23 @@
 import axios from 'axios';
 import api from '../../../lib/http.js';
+import { apiSession } from '../../../lib/session.js';
+import { currentPurchaseSession } from '../purchaseSession.js';
 // Guest purchases never trigger the authenticated client's login redirect.
 const guest = axios.create({ baseURL: '/api/tabs' });
-const headers = token => ({ 'X-Order-Token': token });
+const headers = (token, session) => ({ ...(token ? { 'X-Order-Token': token } : {}),
+  ...(session.token ? { Authorization: `Bearer ${session.token}` } : {}) });
+async function privateRequest(action, session = apiSession()) {
+  const check = () => { if (!currentPurchaseSession(session)) throw new axios.CanceledError('Phiên mua hàng đã thay đổi.'); };
+  check();
+  try { const response = await action(session); check(); return response; }
+  catch (error) { check(); throw error; }
+}
 export const tabStore = {
   list: () => guest.get('/products'),
-  buy: (data, token) => {
-    const session = localStorage.getItem('token');
-    return guest.post('/orders', data, { headers: { ...headers(token), ...(session ? { Authorization: `Bearer ${session}` } : {}) } });
-  },
-  order: (id, token) => guest.get(`/orders/${id}`, { headers: headers(token) }),
-  resend: (id, token) => guest.post(`/orders/${id}/resend`, {}, { headers: headers(token) }),
+  buy: (data, token, session) => privateRequest(owner => guest.post('/orders', data, { headers: headers(token, owner) }), session),
+  order: (id, token) => privateRequest(owner => guest.get(`/orders/${id}`, { headers: headers(token, owner) })),
+  resend: (id, token) => privateRequest(owner => guest.post(`/orders/${id}/resend`, {}, { headers: headers(token, owner) })),
+  renew: (id, token) => privateRequest(owner => axios.post(`/api/checkouts/${id}/renew`, {}, { headers: headers(token, owner) })),
   adminList: () => api.get('/tabs/admin/products'),
   adminOrders: () => api.get('/tabs/admin/orders'),
   save: (id, data) => {
@@ -19,11 +26,4 @@ export const tabStore = {
   },
 };
 export const orderToken = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, '0')).join('');
-export const readPurchases = () => {
-  try { const value = JSON.parse(localStorage.getItem('tab-purchases') || '[]'); return Array.isArray(value) ? value : []; }
-  catch { return []; }
-};
-export const savePurchase = (order, token) => {
-  const items = readPurchases().filter(item => item.id !== order._id);
-  localStorage.setItem('tab-purchases', JSON.stringify([{ id: order._id, title: order.productTitle, token }, ...items].slice(0, 30)));
-};
+export { readPurchases, savePurchase, purchaseDraft, finishPurchase } from '../purchaseSession.js';

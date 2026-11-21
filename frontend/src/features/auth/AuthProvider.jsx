@@ -1,10 +1,12 @@
 import { Fragment, useState, useEffect, useCallback, useRef } from 'react';
 import { authService } from './api/auth.js';
 import { apiSession, invalidateApiSession, requireCurrentSession, setApiToken } from '../../lib/session.js';
+import { clearPurchaseSession, syncPurchaseSession } from '../tabs/purchaseSession.js';
 
 import { AuthContext } from './context.js';
 
 function readSession() {
+  syncPurchaseSession();
   try {
     const token = apiSession().token;
     const user = JSON.parse(localStorage.getItem('user') || 'null');
@@ -26,11 +28,13 @@ export function AuthProvider({ children }) {
   const accessKey = `${token || ''}:${user?.id || ''}:${user?.role || ''}`;
   const logout = useCallback(() => {
     accessRequest.current.value++;
+    clearPurchaseSession();
     localStorage.removeItem('token'); localStorage.removeItem('user'); setApiToken(null);
     setToken(null); setUser(null); setVerifiedToken(null); setSessionError('');
   }, []);
   useEffect(() => {
     const changed = () => {
+      clearPurchaseSession();
       invalidateApiSession(); accessRequest.current.value++;
       setToken(null); setUser(null); setVerifiedToken(null);
       window.location.reload();
@@ -83,6 +87,7 @@ export function AuthProvider({ children }) {
   const login = async (email, password) => {
     const res = await authService.login({ email, password });
     const { token: newToken, user: userData } = res.data;
+    clearPurchaseSession();
     localStorage.setItem('token', newToken);
     localStorage.setItem('user', JSON.stringify(userData));
     setApiToken(newToken); setVerifiedToken(newToken); setSessionError('');

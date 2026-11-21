@@ -9,7 +9,7 @@ import { Button, Card, Input } from '../../../components/ui/index.jsx';
 import CouponForm from '../../payments/components/CouponForm.jsx';
 import PaymentDetails from '../../payments/components/PaymentDetails.jsx';
 import SEO from '../../../components/SEO.jsx';
-import { tabStore, orderToken, savePurchase } from '../../tabs/api/tabStore.js';
+import { tabStore, orderToken, purchaseDraft, finishPurchase } from '../../tabs/api/tabStore.js';
 import { cartItemKey } from '../cartItems.js';
 import useCartSelection from '../useCartSelection.js';
 const money = value => `${Number(value).toLocaleString('vi-VN')}đ`;
@@ -96,10 +96,9 @@ export default function Cart() {
       if (!hasCourses) {
         const productIds = selectedItems.map(item => item.productId).sort();
         const key = `tab-cart-draft:${productIds.join(',')}:${email.trim()}`;
-        const token = localStorage.getItem(key) || orderToken();
-        localStorage.setItem(key, token);
-        const { data } = await tabStore.buy({ productIds, email: email.trim(), name: name.trim() }, token);
-        savePurchase(data, token); localStorage.removeItem(key);
+        const draft = purchaseDraft(key, orderToken);
+        const { data } = await tabStore.buy({ productIds, email: email.trim(), name: name.trim() }, draft.token, draft.session);
+        if (!finishPurchase(data, draft)) return;
         navigate(`/tabs/orders/${data._id}`); return;
       }
       const { data } = await cartService.checkout({ items: selectedItems.map(item => item.type === 'tab' ? { productId: item.productId } : { courseId: item.courseId, format: item.format }), ...(quote ? { couponCode: quote.code } : {}) });

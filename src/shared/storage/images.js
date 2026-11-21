@@ -18,6 +18,10 @@ module.exports = function imageStorage(folder, label) {
         if (file.mimetype === 'image/webp' && buffer.toString('ascii', 0, 4) === 'RIFF' && buffer.toString('ascii', 8, 12) === 'WEBP') extension = 'webp';
         if (!extension) throw Object.assign(new Error('Nội dung tệp không phải ảnh JPG, PNG hoặc WebP hợp lệ.'), { status: 400 });
         const filename = `${randomUUID()}.${extension}`;
+        if (require('./objects.js').enabled()) {
+            await require('./objects.js').put(path.join(directory, filename), buffer, buffer.length, file.mimetype);
+            return prefix + filename;
+        }
         await fs.mkdir(directory, { recursive: true });
         const location = path.join(directory, filename);
         try { await fs.writeFile(location, buffer, { flag: 'wx' }); }
@@ -25,6 +29,7 @@ module.exports = function imageStorage(folder, label) {
         return prefix + filename;
     }
     async function remove(image) {
+        if (require('./objects.js').enabled()) return; // Retain existing objects/files.
         if (typeof image !== 'string' || !managedImage.test(image)) return;
         const location = path.resolve(directory, path.basename(image));
         if (path.dirname(location) !== directory) return;

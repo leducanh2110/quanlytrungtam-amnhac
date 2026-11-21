@@ -12,6 +12,8 @@ const { notFound, errorHandler } = require('./middlewares/errorHandler.js');
 
 function createApp() {
     const app = express();
+    const storageOrigins = require('./shared/storage/objects.js').enabled() && process.env.B2_ENDPOINT
+        ? [new URL(process.env.B2_ENDPOINT).origin] : [];
     app.get('/health/live', (req, res) => res.json({ status: 'ok' }));
     app.get('/health/ready', (req, res) => {
         const ready = require('mongoose').connection.readyState === 1;
@@ -21,9 +23,10 @@ function createApp() {
     app.use(helmet({
         crossOriginResourcePolicy: { policy: 'cross-origin' }, // cho phép load ảnh/file từ /uploads
         contentSecurityPolicy: { directives: {
-            imgSrc: ["'self'", 'data:', 'blob:', 'https://vietqr.app', 'https://qr.sepay.vn'],
+            imgSrc: ["'self'", 'data:', 'blob:', 'https://vietqr.app', 'https://qr.sepay.vn', ...storageOrigins],
             mediaSrc: ["'self'", 'https:', 'blob:'],
-            frameSrc: ["'self'", 'blob:'],
+            frameSrc: ["'self'", 'blob:', ...storageOrigins],
+            connectSrc: ["'self'", ...storageOrigins],
         } },
     }));
 
@@ -52,7 +55,9 @@ function createApp() {
 
     app.use(hpp());
 
-    app.use('/uploads', require('./modules/materials/legacyAccess.js'), express.static(paths.uploads));
+    app.use('/uploads', require('./modules/materials/legacyAccess.js'), async (req, res, next) => {
+        try { if (!await require('./shared/storage/objects.js').redirect(req, res, path.join(paths.uploads, req.path))) next(); } catch (error) { next(error); }
+    }, express.static(paths.uploads));
 
     app.use('/api', require('./routes.js'));
 

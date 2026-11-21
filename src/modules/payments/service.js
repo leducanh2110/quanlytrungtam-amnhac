@@ -85,7 +85,7 @@ const deliverEmail = async orderId => {
             };
         } else if (order.kind === 'digital') {
             if (!order.customerEmail) throw new Error('Delivery unavailable');
-            const bundle = tabPurchases.emailBundle(order);
+            const bundle = await tabPurchases.emailBundle(order);
             const items = tabPurchases.itemsOf(order);
             mail = {
                 from: process.env.SMTP_FROM, to: order.customerEmail,
@@ -105,7 +105,7 @@ const deliverEmail = async orderId => {
                 text: `Xin chào ${user.name},\n\nĐơn ${order.reference} đã được thanh toán.\n${lines.join('\n')}\n\nĐăng nhập bằng tài khoản ${user.email} và nhập từng mã tại:\n${process.env.APP_URL?.replace(/\/$/, '')}/activate`,
             };
             if (order.digitalItems?.length) {
-                const bundle = tabPurchases.emailBundle(order);
+                const bundle = await tabPurchases.emailBundle(order);
                 mail.subject = `Khóa học & tab / bản nhạc · ${order.reference}`;
                 mail.text += `\n\nTài liệu và video đã mua:\n\n${bundle.text}`;
                 mail.attachments = bundle.attachments;

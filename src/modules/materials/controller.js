@@ -40,6 +40,7 @@ exports.uploadMaterial = mutateFile(async (req, res) => {
     await storage.validate(req.file);
     const { title, description, category, course, tags } = req.body;
     if (course && !await require('../courses/model.js').exists({ _id: course })) throw Object.assign(new Error('Không tìm thấy khóa học.'), { status: 400 });
+    await require('../../shared/storage/objects.js').persist(req.file.path, req.file.mimetype);
     const doc = new Material({ title, description, category: category || 'khac', course: course || null, tags: tagsOf(tags), uploadedBy: req.user.id, ...fileData(req.file) });
     await doc.save(); req.file = null;
     res.status(201).json({ message: 'Đã tải tài liệu lên.', material: await populated(doc._id) });
@@ -202,6 +203,7 @@ exports.replaceFile = mutateFile(async (req, res) => {
     if (req.user.role === 'teacher' && String(doc.uploadedBy) !== req.user.id) throw Object.assign(new Error('Bạn không có quyền thực hiện thao tác này.'), { status: 403 });
     await storage.validate(req.file);
     const previous = doc.fileUrl;
+    await require('../../shared/storage/objects.js').persist(req.file.path, req.file.mimetype);
     const updated = await Material.findOneAndUpdate({ _id: req.params.id, fileUrl: previous }, { $set: fileData(req.file) }, { new: true, runValidators: true });
     if (!updated) throw Object.assign(new Error('Tài liệu vừa thay đổi. Vui lòng tải lại và thử lại.'), { status: 409 });
     req.file = null;

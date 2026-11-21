@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import axios from 'axios';
 import api from '../../../lib/http.js';
+import { tabStore } from '../../tabs/api/tabStore.js';
 import { Button } from '../../../components/ui/index.jsx';
 import useCheckoutExpired from '../hooks/useCheckoutExpired.js';
 export default function CheckoutExpiry({ order, guestToken, onRenewed }) {
@@ -11,7 +11,7 @@ export default function CheckoutExpiry({ order, guestToken, onRenewed }) {
     setBusy(true); setError('');
     try {
       const url = `/checkouts/${order._id}/renew`;
-      const { data } = guestToken ? await axios.post(`/api${url}`, {}, { headers: { 'X-Order-Token': guestToken } }) : await api.post(url, {});
+      const { data } = guestToken ? await tabStore.renew(order._id, guestToken) : await api.post(url, {});
       onRenewed(data);
     } catch (err) { setError(err.response?.data?.message || 'Không thể gia hạn QR. Vui lòng thử lại.'); }
     finally { setBusy(false); }

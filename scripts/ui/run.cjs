@@ -556,9 +556,13 @@ async function main() {
         await send('Network.setBlockedURLs', { urls: ['*fonts.googleapis.com*', '*fonts.gstatic.com*', '*vietqr.app*'] });
         const teacherClassesScenario = () => require('./scenarios/teacher-classes.cjs')({ send, evaluate, view, wait, click, fill, closeTopModal, screenshot, pass, state });
         const tabCartScenario = () => require('./scenarios/tab-cart.cjs')({ send, evaluate, view, wait, click, fill, closeTopModal, screenshot, pass, state, courses, tabProducts, tabOrders, user });
+        const tabPrivacyScenario = () => require('./scenarios/tab-privacy.cjs')({ evaluate, view, wait, click, fill, pass, tabOrders, user });
         const cartSelectionScenario = () => require('./scenarios/cart-selection.cjs')({ send, evaluate, view, wait, click, fill, screenshot, pass, state, courses, tabProducts, tabOrders });
         const courseInstructorScenario = () => require('./scenarios/course-instructor.cjs')({ send, evaluate, view, wait, screenshot, pass, state, courses, teacherAccounts, coursePhoto });
         const motionScenario = () => require('./scenarios/motion.cjs')({ send, evaluate, view, wait, click, clickLabel, fill, closeTopModal, screenshot, pass, user });
+        if (process.argv.includes('--tab-privacy')) {
+            await tabPrivacyScenario(); await send('Browser.close'); closed = true; return;
+        }
         if (process.argv.includes('--motion')) {
             await view('/'); await motionScenario(); assert.deepEqual(exceptions, []);
             await send('Browser.close'); closed = true; return;
@@ -1347,7 +1351,7 @@ async function main() {
         const expiredOrder = { _id: '0123456789abcdef01234606', kind: 'digital', productTitle: 'Expiry fixture', customerEmail: 'expiry@example.com', reference: 'GT-EXPIRY-FIXTURE', amount: 30000,
             bank: 'Fixture', accountNumber: '123456', status: 'pending', paymentState: 'expired', expiresAt: new Date(Date.now() - 60000).toISOString(), qrUrl: null };
         tabOrders.push(expiredOrder);
-        await evaluate(`localStorage.removeItem('token');localStorage.removeItem('user');localStorage.setItem('tab-purchases',JSON.stringify([{id:${JSON.stringify(expiredOrder._id)},token:'${'f'.repeat(64)}'}]))`);
+        await evaluate(`localStorage.removeItem('token');localStorage.removeItem('user');sessionStorage.setItem('tab-purchase-owner','guest');sessionStorage.setItem('tab-purchases',JSON.stringify([{id:${JSON.stringify(expiredOrder._id)},token:'${'f'.repeat(64)}'}]))`);
         await view(`/tabs/orders/${expiredOrder._id}`); await wait('document.body.textContent.includes("Mã QR đã hết hạn")');
         assert.equal(await evaluate('!!document.querySelector("main img[alt*=QR]")'), false);
         await click('Gia hạn QR thêm 30 phút'); await wait('document.body.textContent.includes("QR có hiệu lực đến")');

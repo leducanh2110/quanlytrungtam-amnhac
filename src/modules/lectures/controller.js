@@ -56,6 +56,7 @@ exports.uploadLesson = endpoint(async (req, res) => {
     const doc = req.lectureCourse;
     if (doc.lessons.length >= 2000) throw L.fail(400, 'Mỗi khóa học tối đa 2000 bài giảng.');
     doc.lessons.push({ _id: new mongoose.Types.ObjectId(), title: title(req.body.title), chapterId: req.params.chapterId, videoFile: fileData(req.file) });
+    await require('../../shared/storage/objects.js').persist(req.file.path, req.file.mimetype);
     await doc.save(); req.file = null; res.status(201).json(L.outline(doc));
 });
 exports.updateLesson = endpoint(async (req, res) => {
@@ -67,6 +68,7 @@ exports.replaceVideo = endpoint(async (req, res) => {
     if (!req.file) throw L.fail(400, 'Vui lòng chọn video thay thế.');
     const doc = req.lectureCourse, lesson = L.lesson(doc, req.params.lessonId), previous = lesson.videoFile?.filename;
     lesson.videoFile = fileData(req.file); lesson.videoUrl = undefined;
+    await require('../../shared/storage/objects.js').persist(req.file.path, req.file.mimetype);
     await doc.save(); req.file = null; await L.remove(previous); res.json(L.outline(doc));
 });
 exports.deleteLesson = endpoint(async (req, res) => {
@@ -99,5 +101,6 @@ exports.video = endpoint(async (req, res) => {
     if (!lesson.videoFile) throw L.fail(404, 'Video không còn khả dụng.');
     const file = L.location(lesson.videoFile.filename);
     res.set({ 'Content-Type': lesson.videoFile.mimeType, 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': 'inline', Vary: 'Cookie' });
+    if (await require('../../shared/storage/objects.js').video(req, res, file)) return;
     await new Promise((resolve, reject) => res.sendFile(file, { cacheControl: false }, error => error ? reject(error) : resolve()));
 });

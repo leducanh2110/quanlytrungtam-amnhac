@@ -44,6 +44,7 @@ function location(filename) {
     return path.join(directory, filename);
 }
 async function remove(filename) {
+    if (require('../../shared/storage/objects.js').enabled()) return;
     if (!filename) return;
     await fs.unlink(location(filename)).catch(error => { if (error.code !== 'ENOENT') console.error('Không thể dọn video bài giảng:', error.code); });
 }
