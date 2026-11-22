@@ -74,6 +74,7 @@ export default function DashboardLayout() {
       { to: '/admin/tabs', icon: FileText, label: 'Bán tab & bản nhạc' },
       { to: '/admin/classes', icon: GraduationCap, label: 'Quản lý Lớp học' },
       { to: '/admin/enrollments', icon: FileText, label: 'Đăng ký & thanh toán' },
+      { to: '/admin/payment-operations', icon: ClipboardList, label: 'Đối soát thanh toán' },
       { to: '/admin/tuition', icon: ClipboardList, label: 'Quản lý học phí' },
       { to: '/admin/materials', icon: FolderOpen, label: 'Kho tài liệu' },
       { to: '/admin/about', icon: Building2, label: 'Trang About us' },

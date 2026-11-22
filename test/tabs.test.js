@@ -1,4 +1,4 @@
-const { test, afterEach, mock } = require('node:test');
+const { test, beforeEach, afterEach, mock } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -20,6 +20,7 @@ const response = () => ({ statusCode: 200, status(value) { this.statusCode = val
     set() { return this; }, json(value) { this.data = value; return this; },
     download(file, name) { this.file = file; this.filename = name; }, redirect(url) { this.redirectTo = url; } });
 const originalEnv = { ...process.env };
+beforeEach(() => require('./helpers/payment-journal.cjs').install(mock));
 afterEach(() => { mock.restoreAll(); process.env = { ...originalEnv }; });
 const product = () => ({ _id: id(), title: 'Guitar song', price: 50000, category: 'tab', active: true,
     tabFilename: 'test-song.pdf', demoVideoUrl: 'https://video.example/demo' });
@@ -141,15 +142,17 @@ test('guest email contains the tab attachment, private links and demo without an
     const order = digital(); order.status = 'paid';
     mock.method(Checkout, 'findOneAndUpdate', () => query(order));
     const updates = [];
-    mock.method(Checkout, 'updateOne', async (filter, update) => { updates.push(update); });
+    mock.method(Checkout, 'updateOne', async (filter, update) => { updates.push(update); return { matchedCount: 1 }; });
     mock.method(fs, 'statSync', () => ({ size: 1000 }));
+    const read = fs.readFileSync.bind(fs);
+    mock.method(fs, 'readFileSync', (file, ...options) => String(file).endsWith('test-song.pdf') ? Buffer.alloc(1000) : read(file, ...options));
     let sent;
     mock.method(nodemailer, 'createTransport', () => ({ sendMail: async data => { sent = data; } }));
     await payments.deliverEmail(order._id);
     assert.equal(sent.to, order.customerEmail);
     assert.match(sent.text, /\/tab\?token=/); assert.match(sent.text, /\/video\?token=/);
-    assert.equal(sent.attachments.length, 1); assert.match(sent.attachments[0].path, /test-song.pdf$/);
-    assert.ok(updates[0].$set.emailSentAt instanceof Date);
+    assert.equal(sent.attachments.length, 1); assert.equal(sent.attachments[0].content.length, 1000);
+    assert.ok(updates.at(-1).$set.emailSentAt instanceof Date);
 });
 
 test('index upgrade builds the partial unique constraint before removing the old enrollment index', async () => {

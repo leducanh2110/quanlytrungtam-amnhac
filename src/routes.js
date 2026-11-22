@@ -13,6 +13,7 @@ router.use('/progress', require('./modules/lectures/progress.routes.js'));
 router.use('/cart', require('./modules/payments/cart.routes.js'));
 router.use('/checkouts', require('./modules/payments/checkout.routes.js'));
 router.use('/orders', require('./modules/payments/order.routes.js'));
+router.use('/payment-operations', require('./modules/payments/operations.routes.js'));
 router.use('/seo', require('./modules/seo/routes.js'));
 router.use('/enrollments', require('./modules/enrollments/routes.js'));
 router.use('/users', require('./modules/users/routes.js'));

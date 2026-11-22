@@ -3,6 +3,7 @@ import { CheckCircle2, Copy, Clock3 } from 'lucide-react';
 import { Button } from '../../../components/ui/index.jsx';
 import CheckoutExpiry from './CheckoutExpiry.jsx';
 import useCheckoutExpired from '../hooks/useCheckoutExpired.js';
+import DeliveryNotice from './DeliveryNotice.jsx';
 
 export default function PaymentDetails({ order: incoming }) {
   const [renewed, setRenewed] = useState(null);
@@ -32,6 +33,7 @@ export default function PaymentDetails({ order: incoming }) {
       <p className="flex items-center justify-center gap-2 text-sm text-blue-700"><Clock3 className="w-4 h-4" />Đang chờ xác nhận tự động</p>
       <p className="text-sm text-slate-500">Chuyển đúng số tiền và giữ nguyên nội dung. Nếu ngân hàng đã trừ tiền, hãy chờ cập nhật và không chuyển lại.</p>
     </>}
+    <DeliveryNotice order={order} />
     {notice && <p role="status" className="text-sm text-blue-700">{notice}</p>}
   </div>;
 }

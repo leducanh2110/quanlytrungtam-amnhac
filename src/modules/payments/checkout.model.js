@@ -2,10 +2,18 @@ const mongoose = require('mongoose');
 const schema = new mongoose.Schema({
     kind: { type: String, enum: ['course', 'digital', 'cart', 'tuition'], default: 'course' },
     tuition: { type: mongoose.Schema.Types.ObjectId, ref: 'MonthlyFee', required() { return this.kind === 'tuition'; } },
-    enrollment: { type: mongoose.Schema.Types.ObjectId, ref: 'Enrollment', required() { return this.kind === 'course'; } },
+    enrollment: { type: mongoose.Schema.Types.ObjectId, ref: 'Enrollment', required() { return this.kind === 'course' && !this.preparationAbandonedAt; } },
     enrollments: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Enrollment' }],
     cartKey: String,
     ready: { type: Boolean, default: true },
+    preparationToken: { type: String, select: false },
+    preparationLockUntil: { type: Date, select: false },
+    preparationNextAttemptAt: { type: Date, select: false },
+    preparationAttempts: { type: Number, default: 0 },
+    preparationError: { type: String, select: false },
+    preparationAbandonedAt: Date,
+    preparationCleanedAt: { type: Date, select: false },
+    retiredEnrollment: { type: mongoose.Schema.Types.ObjectId, ref: 'Enrollment', select: false },
     lineItems: [{ course: { type: mongoose.Schema.Types.ObjectId, ref: 'Course' }, product: { type: mongoose.Schema.Types.ObjectId, ref: 'TabProduct' }, enrollment: { type: mongoose.Schema.Types.ObjectId, ref: 'Enrollment' }, title: String, price: Number, _id: false }],
     student: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required() { return this.kind !== 'digital'; }, index: true },
     product: { type: mongoose.Schema.Types.ObjectId, ref: 'TabProduct' },
@@ -38,6 +46,23 @@ const schema = new mongoose.Schema({
     emailAttempts: { type: Number, default: 0 },
     emailNextAttemptAt: { type: Date, default: Date.now },
     emailLockUntil: Date,
+    emailLockToken: { type: String, select: false },
+    emailVersion: { type: Number, default: 0 },
+    emailResendAt: Date,
+    emailDeliveryKey: { type: String, select: false },
+    emailDeliveryState: { type: String, enum: ['pending', 'sending', 'sent', 'uncertain'], default: 'pending' },
+    emailDeliveryStartedAt: { type: Date, select: false },
+    emailProvider: { type: String, select: false },
+    emailMessageId: { type: String, select: false },
+    emailErrorCode: { type: String, select: false },
+    emailWarnings: [{ product: mongoose.Schema.Types.ObjectId, code: String, _id: false }],
+    // Freeze the message before making a network request. Retries reuse the
+    // same bytes and provider key; private links never appear in checkout DTOs.
+    emailPayload: { type: new mongoose.Schema({
+        to: String, from: String, subject: String, text: String, html: String, messageId: String,
+        brevoSender: { email: String, name: String },
+        attachments: [{ filename: String, content: Buffer, _id: false }],
+    }, { _id: false }), select: false },
 }, { timestamps: true });
 schema.pre('validate', function () {
     // Legacy orders are deliberately left unchanged; only new payable orders expire.
@@ -46,8 +71,10 @@ schema.pre('validate', function () {
 schema.index({ enrollment: 1 }, { name: 'course_enrollment_unique', unique: true,
     partialFilterExpression: { enrollment: { $type: 'objectId' } } });
 schema.index({ cartKey: 1 }, { unique: true, partialFilterExpression: { cartKey: { $type: 'string' } } });
+schema.index({ enrollments: 1 });
 schema.index({ tuition: 1 }, { unique: true, partialFilterExpression: { tuition: { $type: 'objectId' } } });
 schema.index({ guestTokenHash: 1 }, { unique: true, partialFilterExpression: { guestTokenHash: { $type: 'string' } } });
 schema.index({ transactionId: 1 }, { unique: true, partialFilterExpression: { transactionId: { $type: 'string' } } });
 schema.index({ status: 1, emailSentAt: 1, emailNextAttemptAt: 1 });
+schema.index({ ready: 1, preparationAbandonedAt: 1, preparationNextAttemptAt: 1 });
 module.exports = mongoose.model('Checkout', schema);

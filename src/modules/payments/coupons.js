@@ -7,8 +7,9 @@ const quote = async (code, userId, courses) => {
     const now = new Date();
     if (coupon.startDate && coupon.startDate > now) fail('Mã giảm giá chưa đến ngày sử dụng.');
     if (coupon.endDate && coupon.endDate < now) fail('Mã giảm giá đã hết hạn.');
-    if (coupon.usageLimit != null && coupon.usedCount >= coupon.usageLimit) fail('Mã giảm giá đã hết lượt sử dụng.');
-    if (coupon.usedBy.some(entry => String(entry.user) === String(userId))) fail('Bạn đã sử dụng mã giảm giá này.');
+    const active = (coupon.reservations || []).filter(entry => entry.expiresAt > now);
+    if (coupon.usageLimit != null && coupon.usedCount + active.length >= coupon.usageLimit) fail('Mã giảm giá đã hết lượt sử dụng.');
+    if (coupon.usedBy.some(entry => String(entry.user) === String(userId)) || active.some(entry => String(entry.user) === String(userId))) fail('Bạn đã sử dụng hoặc đang có đơn giữ mã giảm giá này.');
     const total = courses.reduce((sum, course) => sum + course.price, 0);
     if (!Number.isSafeInteger(total) || total < 0) fail('Tổng tiền không hợp lệ.');
     if (total < coupon.minOrderAmount) fail(`Đơn hàng tối thiểu ${coupon.minOrderAmount.toLocaleString('vi-VN')}đ để áp dụng mã.`);
@@ -27,17 +28,34 @@ const reserve = async (coupon, userId, checkoutId) => {
     const now = new Date();
     const reserved = await Coupon.findOneAndUpdate({ _id: coupon._id, isActive: true, updatedAt: coupon.updatedAt,
         'usedBy.user': { $ne: userId },
+        reservations: { $not: { $elemMatch: { user: userId, expiresAt: { $gt: now } } } },
         $and: [
             { $or: [{ startDate: null }, { startDate: { $lte: now } }] },
             { $or: [{ endDate: null }, { endDate: { $gte: now } }] },
-            { $or: [{ usageLimit: null }, { $expr: { $lt: ['$usedCount', '$usageLimit'] } }] },
+            { $or: [{ usageLimit: null }, { $expr: { $lt: [{ $add: ['$usedCount', { $size: { $filter: {
+                input: { $ifNull: ['$reservations', []] }, as: 'reservation', cond: { $gt: ['$$reservation.expiresAt', now] },
+            } } }] }, '$usageLimit'] } }] },
         ],
-    }, { $inc: { usedCount: 1 }, $push: { usedBy: { user: userId, usedAt: now, checkout: checkoutId } } }, { new: true });
-    if (!reserved && !await Coupon.exists({ _id: coupon._id, usedBy: { $elemMatch: { user: userId, checkout: checkoutId } } })) {
+    }, { $push: { reservations: { user: userId, checkout: checkoutId, expiresAt: new Date(Date.now() + 30 * 60000) } } }, { returnDocument: 'after' });
+    if (!reserved && !await Coupon.exists({ _id: coupon._id, $or: [
+        { usedBy: { $elemMatch: { user: userId, checkout: checkoutId } } },
+        { reservations: { $elemMatch: { user: userId, checkout: checkoutId, expiresAt: { $gt: now } } } },
+    ] })) {
         fail('Mã vừa thay đổi hoặc hết lượt sử dụng. Vui lòng áp dụng lại.');
     }
 };
-const release = (couponId, checkoutId) => Coupon.updateOne({ _id: couponId, 'usedBy.checkout': checkoutId },
-    { $inc: { usedCount: -1 }, $pull: { usedBy: { checkout: checkoutId } } });
+// Existing usedBy/usedCount are historical committed data and are never
+// reclassified automatically. Only new, unpaid reservations can expire.
+const release = (couponId, checkoutId) => Coupon.updateOne({ _id: couponId }, { $pull: { reservations: { checkout: checkoutId } } });
+const expire = () => Coupon.updateMany({ 'reservations.expiresAt': { $lte: new Date() } },
+    { $pull: { reservations: { expiresAt: { $lte: new Date() } } } });
+const commit = async order => {
+    if (!order.coupon || order.status !== 'paid') return;
+    await Coupon.updateOne({ _id: order.coupon, 'usedBy.checkout': { $ne: order._id } }, {
+        $inc: { usedCount: 1 }, $pull: { reservations: { checkout: order._id } },
+        $push: { usedBy: { user: order.student, checkout: order._id, usedAt: order.paidAt || new Date(),
+            latePayment: !!order.expiresAt && order.expiresAt < (order.paidAt || new Date()) } },
+    });
+};
 
-module.exports = { quote, reserve, release };
+module.exports = { quote, reserve, release, expire, commit };

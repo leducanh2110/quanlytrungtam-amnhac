@@ -35,19 +35,22 @@ const serializeCheckout = order => ({
     originalAmount: order.originalAmount ?? order.amount, discountAmount: order.discountAmount || 0,
     couponCode: order.couponCode,
     kind: order.kind, enrollments: order.enrollments,
+    ready: order.ready !== false,
     lineItems: order.lineItems?.length ? order.lineItems : order.kind === 'digital' ? tabPurchases.publicItems(order) : order.lineItems,
     reference: order.reference, status: order.status, paidAt: order.paidAt,
     emailSentAt: order.emailSentAt, accountNumber: order.accountNumber,
+    emailDeliveryState: order.emailDeliveryState, emailWarnings: order.emailWarnings,
     bank: order.bank, accountName: order.accountName,
     expiresAt: order.expiresAt,
-    paymentState: order.status === 'paid' ? 'paid' : order.expiresAt && new Date(order.expiresAt) <= new Date() ? 'expired' : 'pending',
-    qrUrl: order.status === 'pending' && order.amount > 0 && (!order.expiresAt || new Date(order.expiresAt) > new Date())
+    paymentState: order.ready === false ? 'preparing' : order.status === 'paid' ? 'paid' : order.expiresAt && new Date(order.expiresAt) <= new Date() ? 'expired' : 'pending',
+    qrUrl: order.ready !== false && !order.preparationAbandonedAt && order.status === 'pending' && order.amount > 0 && (!order.expiresAt || new Date(order.expiresAt) > new Date())
         ? `https://vietqr.app/img?${new URLSearchParams({ acc: order.accountNumber,
             bank: order.bank, amount: String(order.amount), des: order.reference })}` : null,
 });
 
 // Safe to replay after a crash between recording payment and granting access.
 const fulfill = async order => {
+    if (order.status === 'paid') await require('./coupons.js').commit(order);
     if (order.kind === 'tuition') {
         if (order.status === 'paid') await require('../tuition/service.js').fulfill(order);
         return;
@@ -65,13 +68,7 @@ const fulfill = async order => {
 };
 
 const sendMail = require('../../shared/mail/transport.js').send;
-const deliverEmail = async orderId => {
-    const now = new Date();
-    const order = await Checkout.findOneAndUpdate({ _id: orderId, status: 'paid',
-        emailSentAt: null, $or: [{ emailLockUntil: null }, { emailLockUntil: { $lt: now } }] },
-    { $set: { emailLockUntil: new Date(Date.now() + 120000) }, $inc: { emailAttempts: 1 } }, { new: true }).select('+digitalDelivery +digitalItems');
-    if (!order) return;
-    try {
+const buildMail = async order => {
         let mail;
         if (order.kind === 'tuition') {
             await fulfill(order);
@@ -86,6 +83,7 @@ const deliverEmail = async orderId => {
         } else if (order.kind === 'digital') {
             if (!order.customerEmail) throw new Error('Delivery unavailable');
             const bundle = await tabPurchases.emailBundle(order);
+            await Checkout.updateOne({ _id: order._id }, { $set: { emailWarnings: bundle.warnings || [] } });
             const items = tabPurchases.itemsOf(order);
             mail = {
                 from: process.env.SMTP_FROM, to: order.customerEmail,
@@ -106,6 +104,7 @@ const deliverEmail = async orderId => {
             };
             if (order.digitalItems?.length) {
                 const bundle = await tabPurchases.emailBundle(order);
+                await Checkout.updateOne({ _id: order._id }, { $set: { emailWarnings: bundle.warnings || [] } });
                 mail.subject = `Khóa học & tab / bản nhạc · ${order.reference}`;
                 mail.text += `\n\nTài liệu và video đã mua:\n\n${bundle.text}`;
                 mail.attachments = bundle.attachments;
@@ -123,33 +122,33 @@ const deliverEmail = async orderId => {
                 text: `Xin chào ${user.name},\n\nThanh toán đã được xác nhận.\nKhóa học: ${course.title}\nMã tham gia: ${enrollment.accessCode}\n\nĐăng nhập bằng tài khoản ${user.email}, nhập mã tại:\n${process.env.APP_URL.replace(/\/$/, '')}/activate\n\nMã chỉ sử dụng được với tài khoản đã đăng ký.`,
             };
         }
-        await sendMail(mail);
-        await Checkout.updateOne({ _id: order._id }, { $set: { emailSentAt: new Date() }, $unset: { emailLockUntil: 1 } });
-    } catch {
-        // Durable retry: payment remains paid even when the SMTP server is down.
-        await Checkout.updateOne({ _id: order._id }, { $set: {
-            emailNextAttemptAt: new Date(Date.now() + Math.min(3600000, 30000 * 2 ** Math.min(order.emailAttempts, 7))),
-        }, $unset: { emailLockUntil: 1 } });
-        console.error(`Payment email pending retry for checkout ${order._id}`);
-    }
+        return mail;
 };
+const deliverEmail = orderId => require('./mail-delivery.js').deliver(orderId, buildMail);
 
-const startEmailWorker = () => {
-    let running = false, stopping = false;
-    const tick = async () => {
-        if (running || stopping) return;
+let running = false;
+const runMaintenance = async (stopping = () => false) => {
+        if (running || stopping()) return { busy: true };
         running = true;
         try {
-            const orders = await Checkout.find({ status: 'paid', emailSentAt: null,
-                emailNextAttemptAt: { $lte: new Date() } }).limit(10).select('_id');
-            for (const order of orders) { if (stopping) break; await deliverEmail(order._id); }
+            for (const job of [() => require('./preparation.js').recover(), () => require('./coupons.js').expire(),
+                () => require('./transactions.js').retryPending(), () => require('./reconciliation.js').sync()]) {
+                if (stopping()) break;
+                try { await job(); } catch { console.error('Payment maintenance deferred; durable state retained.'); }
+            }
+            const orders = await Checkout.find({ status: 'paid', emailSentAt: null, emailDeliveryState: { $ne: 'uncertain' },
+                $or: [{ emailNextAttemptAt: null }, { emailNextAttemptAt: { $lte: new Date() } }] }).limit(10).select('_id');
+            for (const order of orders) { if (stopping()) break; await deliverEmail(order._id); }
+            return { completed: true };
         } catch { console.error('Payment email worker will retry'); }
         finally { running = false; }
-    };
-    const timer = setInterval(tick, 15000);
+};
+const startEmailWorker = () => {
+    let stopping = false;
+    const timer = setInterval(() => runMaintenance(() => stopping), 15000);
     timer.unref();
     timer.stop = async () => { stopping = true; clearInterval(timer); while (running) await new Promise(resolve => setTimeout(resolve, 50)); };
     return timer;
 };
 
-module.exports = { code, paymentConfig, serializeCheckout, fulfill, deliverEmail, startEmailWorker, sendMail };
+module.exports = { code, paymentConfig, serializeCheckout, fulfill, deliverEmail, startEmailWorker, runMaintenance, sendMail };

@@ -23,6 +23,16 @@ afterEach(() => { mock.restoreAll(); process.env = { ...original }; });
 const message = () => ({ from: 'old-smtp@example.test', to: 'student@example.test', subject: 'Xác thực tài khoản',
     text: 'Giữ nguyên https://center.example.test/verify-email#token=private-token', html: '<p>Nội dung gốc</p>' });
 
+test('Brevo payment retries carry a UUID idempotency key; only its documented duplicate is accepted', async () => {
+    const key = require('node:crypto').randomUUID();
+    await mailer.send({ ...message(), idempotencyKey: key });
+    assert.equal(requests[0].body.headers.idempotencyKey, key);
+    mock.method(global, 'fetch', async () => Response.json({ code: 'duplicate_parameter', message: 'Email for idempotency key already processed' }, { status: 400 }));
+    assert.deepEqual(await mailer.send({ ...message(), idempotencyKey: key }), { deduplicated: true });
+    mock.method(global, 'fetch', async () => Response.json({ code: 'duplicate_parameter', message: 'Different duplicated recipient' }, { status: 400 }));
+    await assert.rejects(mailer.send({ ...message(), idempotencyKey: key }), error => error.code === 'EMAIL_BREVO_REJECTED');
+});
+
 test('Brevo sends one HTTPS request and preserves subject, text, HTML and links without SMTP config', async () => {
     const mail = message();
     const result = await mailer.send(mail);

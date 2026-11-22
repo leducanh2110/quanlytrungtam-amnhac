@@ -5,6 +5,7 @@
   "main": "src/server.js",
   "scripts": {
     "test": "node --test",
+    "test:db": "node scripts/run-mongo-tests.cjs",
     "test:ui": "npm --prefix frontend run build && node scripts/ui/run.cjs",
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",

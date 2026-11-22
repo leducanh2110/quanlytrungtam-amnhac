@@ -3,17 +3,17 @@ const mongoose = require('mongoose');
 const Course = require('../courses/model.js');
 const Enrollment = require('../enrollments/model.js');
 const Checkout = require('./checkout.model.js');
-const Coupon = require('./coupon.model.js');
 const coupons = require('./coupons.js');
-const claims = require('./claims.js');
+const preparation = require('./preparation.js');
 const payments = require('./service.js');
 const tabPurchases = require('../tabs/purchases.js');
 const endpoint = require('../../shared/utils/endpoint.js');
 const error = (status, message) => { throw Object.assign(new Error(message), { status }); };
 
 exports.getOrder = endpoint(async (req, res) => {
-    const order = await Checkout.findOne({ _id: req.params.id, student: req.user.id, kind: 'cart', ready: true });
+    let order = await Checkout.findOne({ _id: req.params.id, student: req.user.id, kind: 'cart', preparationAbandonedAt: null });
     if (!order) return res.status(404).json({ message: 'Không tìm thấy đơn giỏ hàng.' });
+    order = await preparation.prepare(order);
     if (order.status === 'paid') await payments.fulfill(order);
     res.json(payments.serializeCheckout(order));
 });
@@ -51,10 +51,10 @@ exports.checkout = endpoint(async (req, res) => {
             enrollments.push(enrollment);
         }
         const enrollmentIds = enrollments.map(item => item._id);
-        const existing = await Checkout.findOne({ student: req.user.id, $or: [{ enrollment: { $in: enrollmentIds } }, { enrollments: { $in: enrollmentIds } }] });
+        const existing = await Checkout.findOne({ student: req.user.id, preparationAbandonedAt: null, $or: [{ enrollment: { $in: enrollmentIds } }, { enrollments: { $in: enrollmentIds } }] });
         if (existing) {
             if (existing.cartKey === cartKey) order = existing;
-            else error(409, 'Một khóa học đã có đơn thanh toán. Vào Khóa học online để tiếp tục đơn đó hoặc bỏ khóa học khỏi giỏ.');
+            else error(409, 'Một khóa học đã có đơn thanh toán. Vào Lịch sử đơn hàng để tiếp tục đơn đó hoặc bỏ khóa học khỏi giỏ.');
         } else {
             try {
                 order = await Checkout.create({ _id: new mongoose.Types.ObjectId(), kind: 'cart', ready: false, cartKey,
@@ -72,31 +72,7 @@ exports.checkout = endpoint(async (req, res) => {
             }
         }
     }
-    if (order.ready === false) {
-        try {
-            if (!await claims.claim(order.enrollments, order._id)) error(409, 'Một khóa học đang được thanh toán ở đơn khác. Vui lòng thử lại.');
-            if (order.coupon) {
-                const coupon = await Coupon.findById(order.coupon);
-                const reserved = coupon?.usedBy.some(entry => String(entry.checkout) === String(order._id));
-                if (!reserved) {
-                    const quote = await coupons.quote(order.couponCode, req.user.id, order.lineItems.filter(item => item.course).map(item => ({ _id: item.course, price: item.price })));
-                    if (String(quote.coupon._id) !== String(order.coupon) || quote.discount !== order.discountAmount) error(409, 'Mã giảm giá vừa thay đổi. Hãy áp dụng lại.');
-                    await coupons.reserve(quote.coupon, req.user.id, order._id);
-                }
-            }
-            order.ready = true;
-            if (order.amount === 0) { order.status = 'paid'; order.paidAt = new Date(); }
-            await order.save();
-        } catch (err) {
-            // Only clean up an unfinished order that has never exposed a payable QR.
-            const removed = await Checkout.deleteOne({ _id: order._id, ready: false, status: 'pending' });
-            if (removed.deletedCount) {
-                await claims.release(order.enrollments, order._id);
-                if (order.coupon) await coupons.release(order.coupon, order._id);
-            }
-            throw err;
-        }
-    }
+    order = await preparation.prepare(order);
     if (order.status === 'paid') await payments.fulfill(order);
     res.json(payments.serializeCheckout(order));
 });

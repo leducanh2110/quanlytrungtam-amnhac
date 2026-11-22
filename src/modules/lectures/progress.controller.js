@@ -25,7 +25,7 @@ const summarize = (progress, enrollment, course) => {
 const access = async (req, res) => {
     const enrollment = await Enrollment.findOne({ _id: req.params.enrollmentId, student: req.user.id });
     if (!enrollment) { res.status(404).json({ message: 'Không tìm thấy đăng ký của bạn.' }); return null; }
-    if (enrollment.status !== 'confirmed' || !enrollment.activatedAt) {
+    if (enrollment.enrollmentType !== 'online_self_paced' || enrollment.status !== 'confirmed' || !enrollment.activatedAt) {
         res.status(403).json({ message: 'Vui lòng thanh toán và kích hoạt khóa học trước.' }); return null;
     }
     const course = await Course.findById(enrollment.course).select('title +lessons');
@@ -47,7 +47,7 @@ exports.getProgress = endpoint(async (req, res) => {
     res.json(summarize(progress, owned.enrollment, owned.course));
 });
 exports.getAllProgress = endpoint(async (req, res) => {
-    const enrollments = await Enrollment.find({ student: req.user.id, status: 'confirmed', activatedAt: { $ne: null } })
+    const enrollments = await Enrollment.find({ student: req.user.id, enrollmentType: 'online_self_paced', status: 'confirmed', activatedAt: { $ne: null } })
         .populate('course', 'title +lessons').sort({ updatedAt: -1 });
     const documents = await Progress.find({ student: req.user.id });
     const byEnrollment = new Map(documents.map(doc => [String(doc.enrollment), doc]));

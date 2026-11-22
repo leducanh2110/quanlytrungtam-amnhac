@@ -7,7 +7,7 @@ const Checkout = require('../payments/checkout.model.js');
 const Consultation = require('./consultation.model.js');
 const payments = require('../payments/service.js');
 const coupons = require('../payments/coupons.js');
-const claims = require('../payments/claims.js');
+const preparation = require('../payments/preparation.js');
 
 const TYPES = { self_paced: 'online_self_paced', one_to_one: 'online_1v1', group: 'online_group' };
 const fail = (res, status, message) => res.status(status).json({ message });
@@ -70,35 +70,30 @@ exports.checkout = endpoint(async (req, res) => {
         code: 'MONTHLY_TUITION', message: 'Hình thức này đóng học phí theo tháng. Vui lòng xem thông báo học phí của admin.', paymentPath: '/student/tuition',
     });
     if (enrollment.enrollmentType === 'online_group' && !enrollment.classId) return fail(res, 409, 'Admin sẽ tư vấn và xếp lớp trước khi thanh toán.');
-    let order = await Checkout.findOne({ student: req.user.id, $or: [{ enrollment: enrollment._id }, { enrollments: enrollment._id }] });
-    if (order?.ready === false) return fail(res, 409, 'Giỏ hàng đang được xử lý. Vui lòng quay lại giỏ để tiếp tục.');
+    let order = await Checkout.findOne({ student: req.user.id, preparationAbandonedAt: null, $or: [{ enrollment: enrollment._id }, { enrollments: enrollment._id }] });
     const couponCode = req.body?.couponCode?.trim().toUpperCase();
     if (order && couponCode && order.couponCode !== couponCode) return fail(res, 409, 'QR đã tạo được giữ nguyên số tiền. Không thể đổi mã cho đơn này.');
     if (!order) {
+        if (enrollment.status !== 'pending' || enrollment.activatedAt) return fail(res, 409, 'Khóa học đã được đăng ký. Vui lòng kiểm tra Lịch sử đơn hàng.');
         const config = payments.paymentConfig();
         const course = await Course.findById(enrollment.course);
         if (!course || !Number.isSafeInteger(course.price) || course.price < 0) return fail(res, 400, 'Giá khóa học không hợp lệ.');
         const quote = couponCode ? await coupons.quote(couponCode, req.user.id, [{ _id: enrollment.course, price: course.price }]) : null;
         const amount = quote ? quote.finalAmount : course.price;
         const checkoutId = new mongoose.Types.ObjectId();
-        if (!await claims.claim([enrollment._id], checkoutId)) return fail(res, 409, 'Đang tạo thanh toán cho khóa học này. Vui lòng thử lại.');
-        let reserved = false;
         try {
-            if (quote) { await coupons.reserve(quote.coupon, req.user.id, checkoutId); reserved = true; }
-            order = await Checkout.create({ _id: checkoutId, enrollment: enrollment._id, student: req.user.id,
+            order = await Checkout.create({ _id: checkoutId, enrollment: enrollment._id, student: req.user.id, ready: false,
                 reference: payments.code(), amount, originalAmount: course.price, ...config,
+                lineItems: [{ course: enrollment.course, enrollment: enrollment._id, title: course.title, price: course.price }],
                 ...(quote ? { coupon: quote.coupon._id, couponCode: quote.coupon.code, discountAmount: quote.discount } : {}),
-                ...(amount === 0 ? { status: 'paid', paidAt: new Date() } : {}),
             });
         } catch (error) {
-            if (reserved) await coupons.release(quote.coupon._id, checkoutId);
-            await claims.release([enrollment._id], checkoutId);
             if (error.code !== 11000) throw error;
-            order = await Checkout.findOne({ student: req.user.id, $or: [{ enrollment: enrollment._id }, { enrollments: enrollment._id }] });
+            order = await Checkout.findOne({ student: req.user.id, preparationAbandonedAt: null, $or: [{ enrollment: enrollment._id }, { enrollments: enrollment._id }] });
             if (!order) throw error;
         }
     }
-    if (order.ready === false) return fail(res, 409, 'Đang xử lý thanh toán. Vui lòng thử lại.');
+    order = await preparation.prepare(order);
     if (order.status === 'paid') await payments.fulfill(order);
     res.json(payments.serializeCheckout(order));
 });
@@ -109,30 +104,12 @@ exports.webhook = endpoint(async (req, res) => {
     const actual = Buffer.from(req.get('authorization') || '');
     const expected = Buffer.from(`Apikey ${secret}`);
     if (actual.length !== expected.length || !crypto.timingSafeEqual(actual, expected)) return fail(res, 401, 'Webhook không hợp lệ.');
-    const { id, transferType, transferAmount, accountNumber, content, code } = req.body;
-    if (transferType !== 'in') return res.json({ success: true });
-    if (!Number.isSafeInteger(id) || id <= 0 || !Number.isSafeInteger(transferAmount) || transferAmount <= 0
-        || typeof accountNumber !== 'string') return fail(res, 400, 'Dữ liệu giao dịch không hợp lệ.');
-    const references = `${typeof code === 'string' ? code : ''} ${typeof content === 'string' ? content : ''}`
-        .toUpperCase().match(/\bGC[A-F0-9]{20}\b/g) || [];
-    const distinct = [...new Set(references)];
-    if (distinct.length !== 1) return res.json({ success: true });
-    const order = await Checkout.findOne({ reference: distinct[0] });
-    if (!order || order.ready === false || order.accountNumber !== accountNumber || order.amount !== transferAmount) return res.json({ success: true });
-    if (order.status === 'paid') {
-        if (order.transactionId === String(id)) await payments.fulfill(order);
-        return res.json({ success: true });
+    try { await require('../payments/transactions.js').receive(req.body); }
+    catch (error) {
+        if (error.status === 400) throw error;
+        throw Object.assign(new Error('Chưa xử lý được giao dịch. Vui lòng để SePay thử lại.'), { status: 503 });
     }
-    let paid;
-    try {
-        paid = await Checkout.findOneAndUpdate({ _id: order._id, status: 'pending' },
-            { $set: { status: 'paid', paidAt: new Date(), transactionId: String(id) } }, { new: true });
-    } catch (error) {
-        if (error.code === 11000) return res.json({ success: true });
-        throw error;
-    }
-    if (paid) await payments.fulfill(paid);
-    // SMTP is handled by the durable worker, outside the webhook response.
+    // ACK only after the event is durable. Email remains outside this response.
     res.json({ success: true });
 });
 
@@ -149,13 +126,14 @@ exports.resend = endpoint(async (req, res) => {
     const order = await Checkout.findOne({ $or: [{ enrollment: req.params.id }, { enrollments: req.params.id }], student: req.user.id, status: 'paid' });
     if (!order) return fail(res, 404, 'Không tìm thấy thanh toán.');
     if (order.emailSentAt && Date.now() - order.emailSentAt.getTime() < 60000) return fail(res, 429, 'Vui lòng đợi một phút trước khi gửi lại.');
-    await Checkout.updateOne({ _id: order._id }, { $unset: { emailSentAt: 1 }, $set: { emailNextAttemptAt: new Date() } });
+    await require('../payments/mail-delivery.js').queueResend(order);
     res.json({ message: 'Email đã được đưa vào hàng đợi gửi.' });
 });
 
 exports.content = endpoint(async (req, res) => {
     const enrollment = await ownedEnrollment(req, req.params.id);
-    if (!enrollment || enrollment.status !== 'confirmed' || !enrollment.activatedAt) return fail(res, 403, 'Vui lòng thanh toán và nhập mã được gửi qua email.');
+    if (req.user.role !== 'student' || !enrollment || enrollment.enrollmentType !== 'online_self_paced'
+        || enrollment.status !== 'confirmed' || !enrollment.activatedAt) return fail(res, 403, 'Vui lòng thanh toán và kích hoạt đúng khóa tự học trước khi xem bài giảng.');
     if (!await require('../tuition/access.js').enrollmentAccess(req, res, enrollment)) return;
     res.set('Cache-Control', 'private, no-store');
     const course = await Course.findById(enrollment.course).select('+lessons');

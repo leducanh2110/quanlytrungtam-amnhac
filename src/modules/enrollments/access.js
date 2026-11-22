@@ -10,6 +10,8 @@ async function get(student) {
     const hasSelfPaced = enrollments.some(item => item.enrollmentType === 'online_self_paced');
     const hasLiveLearning = !!membership || enrollments.some(item => liveTypes.includes(item.enrollmentType));
     const hasEnrollment = hasSelfPaced || hasLiveLearning;
-    return { hasEnrollment, canUseLearning: hasEnrollment, hasSelfPaced, hasLiveLearning };
+    // Paying an own bill must not require access that only that payment unlocks.
+    const canPayTuition = hasLiveLearning || !!await require('../tuition/model.js').exists({ student });
+    return { hasEnrollment, canUseLearning: hasEnrollment, hasSelfPaced, hasLiveLearning, canPayTuition };
 }
 module.exports = { get, liveTypes };

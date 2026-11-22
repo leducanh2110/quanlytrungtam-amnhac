@@ -1,0 +1,57 @@
+const { randomUUID } = require('node:crypto');
+const State = require('./reconciliation.model.js');
+const transactions = require('./transactions.js');
+const enabled = () => process.env.SEPAY_RECONCILIATION_ENABLED === 'true';
+const fail = code => Object.assign(new Error('Đối soát SePay chưa hoàn tất. Kiểm tra cấu hình hoặc nhật ký quản trị.'), { code, status: 503 });
+const bankTime = date => new Date(date.getTime() + 7 * 3600000).toISOString().slice(0, 19).replace('T', ' ');
+
+async function sync() {
+    if (!enabled()) return { enabled: false };
+    if (!process.env.SEPAY_API_TOKEN?.trim() || !process.env.SEPAY_ACCOUNT_NUMBER?.trim()) throw fail('SEPAY_RECONCILIATION_CONFIG');
+    const token = randomUUID(), now = new Date();
+    await State.updateOne({ _id: 'sepay-v1' }, { $setOnInsert: { nextRunAt: new Date(0), initialWindowStart: new Date(Date.now() - 24 * 3600000) } }, { upsert: true });
+    const state = await State.findOneAndUpdate({ _id: 'sepay-v1', nextRunAt: { $lte: now },
+        $or: [{ lockUntil: null }, { lockUntil: { $lt: now } }] }, { $set: {
+        lockToken: token, lockUntil: new Date(Date.now() + 240000), lastAttemptAt: now,
+    } }, { returnDocument: 'after' });
+    if (!state) return { enabled: true, busy: true };
+    const owned = { _id: state._id, lockToken: token };
+    try {
+        // V1 deliberately matches the numeric IDs used by the existing SePay
+        // webhook and historical checkouts. V2 uses UUIDs; mixing them would
+        // misclassify a replay as a different payment. The adapter is isolated.
+        const url = new URL('https://my.sepay.vn/userapi/transactions/list');
+        const cursor = state.lastTransactionId ? BigInt(state.lastTransactionId) : null;
+        // Numeric cursor captures newly ingested/backdated bank transactions.
+        // Overlap the last 100 IDs; the journal deduplicates their replays.
+        url.search = new URLSearchParams({ account_number: process.env.SEPAY_ACCOUNT_NUMBER.trim(), limit: '5000',
+            ...(cursor ? { since_id: String(cursor > 100n ? cursor - 100n : 0n) }
+                : { transaction_date_min: bankTime(state.initialWindowStart || new Date(Date.now() - 24 * 3600000)), transaction_date_max: bankTime(now) }),
+        }).toString();
+        const response = await fetch(url, { headers: { Authorization: `Bearer ${process.env.SEPAY_API_TOKEN.trim()}`, accept: 'application/json' },
+            signal: AbortSignal.timeout(15000), redirect: 'error' });
+        if (!response.ok) { await response.body?.cancel().catch(() => {}); throw fail(`SEPAY_RECONCILIATION_HTTP_${response.status}`); }
+        const body = await response.json();
+        if (body.status !== 200 || body.error || !Array.isArray(body.transactions)) throw fail('SEPAY_RECONCILIATION_RESPONSE');
+        if (body.transactions.length >= 5000) throw fail('SEPAY_RECONCILIATION_LIMIT'); // Never advance past a possibly truncated window.
+        let received = 0, highest = cursor || 0n;
+        for (const item of body.transactions) {
+            if (typeof item.id !== 'string' || !/^[1-9]\d{0,18}$/.test(item.id)) throw fail('SEPAY_RECONCILIATION_ID');
+            if (BigInt(item.id) > highest) highest = BigInt(item.id);
+            const incoming = Number(item.amount_in), outgoing = Number(item.amount_out);
+            if (!Number.isSafeInteger(incoming) || !Number.isSafeInteger(outgoing) || incoming < 0 || outgoing < 0) throw fail('SEPAY_RECONCILIATION_AMOUNT');
+            if (incoming === 0) continue;
+            await transactions.receive({ id: item.id, transferType: 'in', transferAmount: incoming,
+                accountNumber: item.account_number, content: item.transaction_content, code: item.code }, 'backfill');
+            received++;
+        }
+        await State.updateOne(owned, { $set: { lastSuccessAt: now, ...(highest ? { lastTransactionId: String(highest) } : {}), nextRunAt: new Date(Date.now() + 300000) },
+            $unset: { lockToken: 1, lockUntil: 1, errorCode: 1 } });
+        return { enabled: true, received };
+    } catch (error) {
+        const code = /^SEPAY_RECONCILIATION_[A-Z_\d]+$/.test(error.code || '') ? error.code : 'SEPAY_RECONCILIATION_UNAVAILABLE';
+        await State.updateOne(owned, { $set: { errorCode: code, nextRunAt: new Date(Date.now() + 300000) }, $unset: { lockToken: 1, lockUntil: 1 } }).catch(() => {});
+        throw fail(code);
+    }
+}
+module.exports = { enabled, sync };

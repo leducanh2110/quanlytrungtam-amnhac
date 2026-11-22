@@ -108,7 +108,7 @@ exports.resend = endpoint(async (req, res) => {
     if (order.emailSentAt && Date.now() - order.emailSentAt.getTime() < 60000) {
         return res.status(429).json({ message: 'Vui lòng đợi một phút trước khi gửi lại.' });
     }
-    await Checkout.updateOne({ _id: order._id }, { $unset: { emailSentAt: 1 }, $set: { emailNextAttemptAt: new Date() } });
+    await require('../payments/mail-delivery.js').queueResend(order);
     res.json({ message: 'Hệ thống sẽ gửi lại tab/bản nhạc và video tới email đã mua.' });
 });
 exports.download = endpoint(async (req, res) => {

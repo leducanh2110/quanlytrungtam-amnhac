@@ -67,7 +67,7 @@ function paidOrder(kind) {
         customerEmail: account.email, lineItems: [{ enrollment: ids.enrollment, title: 'Fingerstyle' }] };
     const updates = [];
     mock.method(Checkout, 'findOneAndUpdate', () => query(order));
-    mock.method(Checkout, 'updateOne', async (_, change) => { updates.push(change); });
+    mock.method(Checkout, 'updateOne', async (_, change) => { updates.push(change); return { matchedCount: 1 }; });
     mock.method(Enrollment, 'updateOne', async () => {});
     const registration = { _id: ids.enrollment, course: ids.course, status: 'confirmed', accessCode: 'GC11111111111111111111' };
     mock.method(Enrollment, 'findById', () => query(registration));
@@ -83,7 +83,7 @@ for (const kind of ['course', 'cart', 'tuition']) test(`${kind} paid email reach
     const { order, updates } = paidOrder(kind);
     await payments.deliverEmail(order._id);
     assert.equal(sent.length, 1); assert.deepEqual(sent[0].to, [{ email: account.email }]);
-    assert.ok(updates[0].$set.emailSentAt instanceof Date); assert.equal(updates[0].$unset.emailLockUntil, 1);
+    assert.ok(updates.at(-1).$set.emailSentAt instanceof Date); assert.equal(updates.at(-1).$unset.emailLockUntil, 1);
     assert.equal(order.status, 'paid');
     assert.ok(sent[0].textContent.includes(kind === 'tuition' ? '/student/tuition' : '/activate'));
     if (kind !== 'tuition') assert.ok(sent[0].textContent.includes('GC11111111111111111111'));
@@ -98,7 +98,7 @@ for (const kind of ['digital', 'cart']) test(`${kind} email sends the complete t
     ] }));
     await payments.deliverEmail(order._id);
     assert.equal(sent.length, 1); assert.ok(sent[0].textContent.includes(text));
-    assert.equal(sent[0].attachment.length, 2); assert.ok(updates[0].$set.emailSentAt instanceof Date);
+    assert.equal(sent[0].attachment.length, 2); assert.ok(updates.at(-1).$set.emailSentAt instanceof Date);
     assert.ok(!JSON.stringify(logs).includes('fake-private-download-token'));
 });
 
@@ -106,9 +106,9 @@ for (const status of [401, 429, 503]) test(`Brevo ${status} leaves payment paid 
     const { order, updates } = paidOrder('course');
     mock.method(global, 'fetch', async () => new Response('private-provider-response', { status }));
     await payments.deliverEmail(order._id);
-    assert.equal(order.status, 'paid'); assert.equal(updates.length, 1);
-    assert.ok(updates[0].$set.emailNextAttemptAt > new Date()); assert.equal(updates[0].$set.emailSentAt, undefined);
-    assert.equal(updates[0].$set.status, undefined); assert.equal(updates[0].$unset.emailLockUntil, 1);
+    assert.equal(order.status, 'paid'); assert.equal(updates.length, 2);
+    assert.ok(updates.at(-1).$set.emailNextAttemptAt > new Date()); assert.equal(updates.at(-1).$set.emailSentAt, undefined);
+    assert.equal(updates.at(-1).$set.status, undefined); assert.equal(updates.at(-1).$unset.emailLockUntil, 1);
     assert.ok(!JSON.stringify(logs).includes('private-provider-response'));
 });
 

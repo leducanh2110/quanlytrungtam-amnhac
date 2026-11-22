@@ -1,4 +1,4 @@
-const { test, afterEach, mock } = require('node:test');
+const { test, beforeEach, afterEach, mock } = require('node:test');
 const assert = require('node:assert/strict');
 const mongoose = require('mongoose');
 const Coupon = require('../src/modules/payments/coupon.model.js');
@@ -10,6 +10,7 @@ const User = require('../src/modules/users/model.js');
 const coupons = require('../src/modules/payments/coupons.js');
 const claims = require('../src/modules/payments/claims.js');
 const payments = require('../src/modules/payments/service.js');
+const preparation = require('../src/modules/payments/preparation.js');
 const online = require('../src/modules/enrollments/online.controller.js');
 const cart = require('../src/modules/payments/cart.controller.js');
 const progress = require('../src/modules/lectures/progress.controller.js');
@@ -23,6 +24,11 @@ const response = () => ({ code: 200, status(code) { this.code = code; return thi
 const query = data => ({ select() { return this; }, populate() { return this; }, sort() { return this; },
     skip() { return this; }, limit() { return this; }, then(resolve, reject) { return Promise.resolve(data).then(resolve, reject); } });
 const coupon = data => new Coupon({ code: 'GUITAR20', discountType: 'percentage', discountValue: 20, ...data });
+beforeEach(() => { require('./helpers/payment-journal.cjs').install(mock); mock.method(preparation, 'prepare', async order => {
+    order.ready = true;
+    if (order.amount === 0) { order.status = 'paid'; order.paidAt = new Date(); }
+    return order;
+}); });
 afterEach(() => mock.restoreAll());
 
 test('percentage and fixed coupons respect caps, eligible courses and a zero price floor', async () => {
@@ -56,8 +62,9 @@ test('coupon schema rejects invalid percentages, fixed amounts and reversed date
 test('coupon reservation uses atomic limits and only one concurrent buyer can reserve the final use', async () => {
     let count = 0;
     mock.method(Coupon, 'findOneAndUpdate', async (filter, update) => {
-        assert.deepEqual(filter.$and[2].$or[1].$expr, { $lt: ['$usedCount', '$usageLimit'] });
-        assert.ok(filter['usedBy.user'].$ne); assert.equal(update.$inc.usedCount, 1);
+        assert.equal(filter.$and[2].$or[1].$expr.$lt[1], '$usageLimit');
+        assert.ok(filter['usedBy.user'].$ne); assert.equal(update.$inc, undefined);
+        assert.ok(update.$push.reservations.expiresAt > new Date());
         if (count) return null; count++; return coupon();
     });
     mock.method(Coupon, 'exists', async () => false);
@@ -84,7 +91,7 @@ test('single checkout ignores a forged amount, snapshots the coupon and treats a
     assert.equal(fulfilled.mock.callCount(), 1);
 });
 
-test('failed checkout creation releases only its own coupon reservation and enrollment claim', async () => {
+test('failed checkout persistence cannot reserve a coupon or claim enrollments', async () => {
     mock.method(Enrollment, 'findOne', async () => ({ _id: enrollmentId, course: courseId, status: 'pending', enrollmentType: 'online_self_paced' }));
     mock.method(Checkout, 'findOne', async () => null);
     mock.method(Course, 'findById', async () => ({ price: 100000 }));
@@ -96,8 +103,7 @@ test('failed checkout creation releases only its own coupon reservation and enro
     mock.method(payments, 'paymentConfig', () => ({ bank: 'Test', accountNumber: '123' }));
     mock.method(Checkout, 'create', async () => { throw new Error('write failed'); });
     await assert.rejects(online.checkout({ user: { id: buyer }, params: { id: enrollmentId }, body: { couponCode: 'GUITAR20' } }, response(), next), /write failed/);
-    assert.equal(release.mock.callCount(), 1); assert.equal(unclaim.mock.callCount(), 1);
-    assert.equal(String(release.mock.calls[0].arguments[1]), String(unclaim.mock.calls[0].arguments[1]));
+    assert.equal(release.mock.callCount(), 0); assert.equal(unclaim.mock.callCount(), 0);
 });
 
 test('cart checkout deduplicates courses, totals server prices, reuses its order and returns one QR', async () => {
@@ -120,14 +126,14 @@ test('cart checkout deduplicates courses, totals server prices, reuses its order
     assert.equal(created.mock.callCount(), 1);
 });
 
-test('cart claims cannot overlap a separate checkout and unfinished carts are compensated', async () => {
+test('cart preparation conflicts never publish a QR or delete the preparation record in the controller', async () => {
     const order = { _id: id(), ready: false, enrollments: [enrollmentId], status: 'pending', lineItems: [] };
     mock.method(Checkout, 'findOne', async () => order);
-    mock.method(claims, 'claim', async () => false);
-    mock.method(Checkout, 'deleteOne', async filter => { assert.equal(filter.ready, false); return { deletedCount: 1 }; });
+    mock.method(preparation, 'prepare', async () => { throw Object.assign(new Error('Already reserved'), { status: 409 }); });
+    const removed = mock.method(Checkout, 'deleteOne', async () => { throw new Error('Never delete'); });
     const release = mock.method(claims, 'release', async () => {});
     await assert.rejects(cart.checkout({ user: { id: buyer }, body: { items: [{ courseId, format: 'self_paced' }] } }, response(), next), error => error.status === 409);
-    assert.equal(release.mock.callCount(), 1);
+    assert.equal(release.mock.callCount(), 0); assert.equal(removed.mock.callCount(), 0);
 });
 
 test('paid cart fulfillment grants each enrollment without marking it activated', async () => {
@@ -152,7 +158,7 @@ test('progress rejects another buyers enrollment and an unactivated course', asy
 
 test('progress completion is idempotent, can be undone and rejects foreign lessons', async () => {
     const doc = { completedLessons: [], completions: [] };
-    mock.method(Enrollment, 'findOne', async () => ({ _id: enrollmentId, course: courseId, status: 'confirmed', activatedAt: new Date() }));
+    mock.method(Enrollment, 'findOne', async () => ({ _id: enrollmentId, course: courseId, enrollmentType: 'online_self_paced', status: 'confirmed', activatedAt: new Date() }));
     mock.method(Course, 'findById', () => query({ _id: courseId, title: 'Guitar', lessons: [{ _id: lessonId }] }));
     const writes = mock.method(Progress, 'updateOne', async (filter, update) => {
         if (update.$addToSet && !doc.completedLessons.includes(lessonId)) { doc.completedLessons.push(lessonId); doc.completions.push(update.$push.completions); }
@@ -174,7 +180,7 @@ test('progress completion is idempotent, can be undone and rejects foreign lesso
 test('progress excludes removed lessons and weekly counts start Monday in Vietnam', async () => {
     mock.method(Date, 'now', () => Date.parse('2026-11-15T18:00:00Z'));
     const second = id();
-    mock.method(Enrollment, 'findOne', async () => ({ _id: enrollmentId, course: courseId, status: 'confirmed', activatedAt: new Date() }));
+    mock.method(Enrollment, 'findOne', async () => ({ _id: enrollmentId, course: courseId, enrollmentType: 'online_self_paced', status: 'confirmed', activatedAt: new Date() }));
     mock.method(Course, 'findById', () => query({ _id: courseId, title: 'Guitar', lessons: [{ _id: lessonId }, { _id: second }] }));
     mock.method(Progress, 'findOneAndUpdate', async () => ({ completedLessons: [lessonId, second, 'deleted'], completions: [
         { lessonId, completedAt: new Date('2026-11-15T16:59:59Z') }, { lessonId: second, completedAt: new Date('2026-11-15T17:00:00Z') },
@@ -223,7 +229,7 @@ test('public course details resolve slugs without changing ObjectId based APIs',
     assert.equal(bySlug.mock.callCount(), 1); assert.equal(byId.mock.callCount(), 1);
 });
 
-test('resuming a prepared cart reserves a coupon once and preserves its discounted total', async () => {
+test('resuming a prepared cart delegates publication and preserves its discounted total', async () => {
     const secondCourse = id(), secondEnrollment = id();
     const discount = coupon();
     const order = new Checkout({ kind: 'cart', ready: false, student: buyer, reference: payments.code(), bank: 'Test', accountNumber: '123',
@@ -243,7 +249,7 @@ test('resuming a prepared cart reserves a coupon once and preserves its discount
     for (let repeat = 0; repeat < 2; repeat++) {
         const res = response(); await cart.checkout(req, res, next); assert.equal(res.data.amount, 240000); assert.equal(res.data.discountAmount, 60000);
     }
-    assert.equal(reserved.mock.callCount(), 1);
+    assert.equal(reserved.mock.callCount(), 0, 'Reservation is handled by preparation, covered with isolated MongoDB');
 });
 
 test('paid cart email contains all activation codes and stays in the durable delivery flow', async () => {
@@ -259,7 +265,7 @@ test('paid cart email contains all activation codes and stays in the durable del
     mock.method(User, 'findById', async () => ({ name: 'Student', email: 'student@example.com' }));
     let mail, update;
     mock.method(require('nodemailer'), 'createTransport', () => ({ sendMail: async value => { mail = value; } }));
-    mock.method(Checkout, 'updateOne', async (filter, value) => { update = value; });
+    mock.method(Checkout, 'updateOne', async (filter, value) => { update = value; return { matchedCount: 1 }; });
     const previous = { APP_URL: process.env.APP_URL, SMTP_HOST: process.env.SMTP_HOST, SMTP_FROM: process.env.SMTP_FROM };
     process.env.APP_URL = 'https://guitar.example'; process.env.SMTP_HOST = 'smtp.example'; process.env.SMTP_FROM = 'center@example.com';
     try { await payments.deliverEmail(order._id); }

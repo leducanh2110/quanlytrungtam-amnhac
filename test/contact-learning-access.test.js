@@ -1,10 +1,11 @@
-const { test, afterEach, mock } = require('node:test');
+const { test, beforeEach, afterEach, mock } = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const User = require('../src/modules/users/model.js');
 const Enrollment = require('../src/modules/enrollments/model.js');
 const Class = require('../src/modules/classes/model.js');
+const Fee = require('../src/modules/tuition/model.js');
 const Contact = require('../src/modules/contacts/model.js');
 const access = require('../src/modules/enrollments/access.controller.js');
 const { errorHandler } = require('../src/middlewares/errorHandler.js');
@@ -12,7 +13,8 @@ const buyer = '0123456789abcdef01234567';
 const response = () => ({ set() { return this; }, json(value) { this.data = value; return this; } });
 const next = error => { throw error; };
 const query = data => ({ select() { return this; }, lean: async () => data });
-const emptyAccess = { hasEnrollment: false, canUseLearning: false, hasSelfPaced: false, hasLiveLearning: false };
+const emptyAccess = { hasEnrollment: false, canUseLearning: false, hasSelfPaced: false, hasLiveLearning: false, canPayTuition: false };
+beforeEach(() => mock.method(Fee, 'exists', async () => null));
 afterEach(() => mock.restoreAll());
 
 test('students without enrollments or class membership have no learning navigation', async () => {
@@ -27,13 +29,13 @@ test('a confirmed enrollment enables learning navigation without bypassing activ
     mock.method(Enrollment, 'find', filter => { assert.equal(filter.status, 'confirmed'); return query([{ enrollmentType: 'online_self_paced' }]); });
     const fallback = mock.method(Class, 'exists', async () => null);
     const res = response(); await access.get({ user: { id: buyer, role: 'student' } }, res, next);
-    assert.deepEqual(res.data, { hasEnrollment: true, canUseLearning: true, hasSelfPaced: true, hasLiveLearning: false }); assert.equal(fallback.mock.callCount(), 1);
+    assert.deepEqual(res.data, { hasEnrollment: true, canUseLearning: true, hasSelfPaced: true, hasLiveLearning: false, canPayTuition: false }); assert.equal(fallback.mock.callCount(), 1);
 });
 test('legacy class members retain learning navigation', async () => {
     mock.method(Enrollment, 'find', () => query([]));
     mock.method(Class, 'exists', async filter => { assert.equal(filter.students, buyer); return { _id: buyer }; });
     const res = response(); await access.get({ user: { id: buyer, role: 'student' } }, res, next);
-    assert.deepEqual(res.data, { hasEnrollment: true, canUseLearning: true, hasSelfPaced: false, hasLiveLearning: true });
+    assert.deepEqual(res.data, { hasEnrollment: true, canUseLearning: true, hasSelfPaced: false, hasLiveLearning: true, canPayTuition: true });
 });
 test('teachers and admins keep their staff navigation without an enrollment lookup', async () => {
     const exists = mock.method(Enrollment, 'find', () => { throw new Error('Not a student'); });

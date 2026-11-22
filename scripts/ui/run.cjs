@@ -30,7 +30,7 @@ const summary = (index = 0) => ({ enrollment: enrollmentIds[index], enrollmentTy
     percentage: (index ? state.completeOther : state.complete).size * 50, completedThisWeek: (index ? state.completeOther : state.complete).size });
 const payment = () => state.order && ({ ...state.order, status: state.paid ? 'paid' : 'pending', emailSentAt: state.paid ? new Date().toISOString() : null });
 const learningFlags = () => {
-    if (state.pendingOnly) return { hasSelfPaced: false, hasLiveLearning: false, hasEnrollment: false, canUseLearning: false };
+    if (state.pendingOnly) return { hasSelfPaced: false, hasLiveLearning: false, hasEnrollment: false, canUseLearning: false, canPayTuition: !!state.tuitionBill };
     const hasSelfPaced = state.studentGroup ? ['self', 'both'].includes(state.studentGroup) : state.hasEnrollment;
     const hasLiveLearning = state.studentGroup ? ['live', 'both'].includes(state.studentGroup) : !!state.liveMonthly;
     return { hasSelfPaced, hasLiveLearning, hasEnrollment: hasSelfPaced || hasLiveLearning, canUseLearning: hasSelfPaced || hasLiveLearning };
@@ -64,6 +64,14 @@ async function main() {
     const app = express(); app.use(express.json());
     app.get('/api/auth/profile', (req, res) => res.json(req.headers.authorization?.includes('test-empty') ? emptyBuyer : { ...user, role: req.headers.authorization?.includes('admin') ? 'admin' : req.headers.authorization?.includes('teacher') ? 'teacher' : 'student' }));
     app.get('/api/auth/learning-access', (req, res) => res.json(req.headers.authorization?.includes('test-empty') ? { hasEnrollment: true, canUseLearning: true, hasSelfPaced: false, hasLiveLearning: true } : learningFlags()));
+    app.get('/api/payment-operations', (req, res) => {
+        assert.ok(req.headers.authorization?.includes('admin'));
+        res.json({ items: [{ _id: '123', amount: 1000, references: ['GC12345678901234567890'], state: 'review', reason: 'AMOUNT_MISMATCH', createdAt: new Date().toISOString() }],
+            total: 1, page: 1, pages: 1, reconciliation: { enabled: false },
+            emailReview: [{ _id: '0123456789abcdef01234602', reference: 'GC12345678901234567890', emailDeliveryState: 'uncertain', emailWarnings: [] }] });
+    });
+    app.post('/api/payment-operations/:id/retry', (req, res) => { assert.ok(req.headers.authorization?.includes('admin')); state.operationRetries = (state.operationRetries || 0) + 1; res.json({ success: true }); });
+    app.post('/api/payment-operations/emails/:id/resend', (req, res) => { assert.ok(req.headers.authorization?.includes('admin')); state.operationResends = (state.operationResends || 0) + 1; res.json({ success: true }); });
     const dashboardYear = Number(new Intl.DateTimeFormat('en', { year: 'numeric', timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date()));
     state.dashboardRequests = [];
     app.get('/api/dashboard', (req, res) => {
@@ -378,6 +386,7 @@ async function main() {
     app.post('/api/progress/:id/:action', (req, res) => { const index = Math.max(0, enrollmentIds.indexOf(req.params.id)), complete = index ? state.completeOther : state.complete; if (req.params.action === 'complete') complete.add(req.body.lessonId); else complete.delete(req.body.lessonId); res.json(summary(index)); });
     state.orderRequests = [];
     app.get('/api/orders/my', (req, res) => {
+        if (state.digitalHistory) return res.json({ total: state.digitalHistory.length, totalPages: 1, page: 1, orders: state.digitalHistory });
         state.orderRequests.push(req.headers.authorization);
         if (req.headers.authorization?.includes('test-empty')) return res.json({ total: 0, totalPages: 0, page: 1, orders: [] });
         state.orderQuery = req.query;
@@ -559,6 +568,10 @@ async function main() {
         await send('Network.setBlockedURLs', { urls: ['*fonts.googleapis.com*', '*fonts.gstatic.com*', '*vietqr.app*'] });
         if (process.argv.includes('--payment-learning-access')) {
             await view('/'); await require('./scenarios/payment-learning-access.cjs')({ evaluate, view, wait, pass, state, courses, enrollmentIds, user });
+            assert.deepEqual(exceptions, []); await send('Browser.close'); closed = true; return;
+        }
+        if (process.argv.includes('--commerce-hardening')) {
+            await view('/'); await require('./scenarios/commerce-hardening.cjs')({ evaluate, view, wait, click, fill, pass, send, state, courses, user, tabOrders });
             assert.deepEqual(exceptions, []); await send('Browser.close'); closed = true; return;
         }
         if (process.argv.includes('--auth-controls')) {

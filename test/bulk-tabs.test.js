@@ -1,4 +1,4 @@
-const { test, afterEach, mock } = require('node:test');
+const { test, beforeEach, afterEach, mock } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -25,6 +25,7 @@ const bulkOrder = () => ({ _id: orderId, kind: 'digital', amount: 80000, referen
     lineItems: products.map(product => ({ product: product._id, title: product.title, price: product.price })),
 });
 const originalEnv = { ...process.env };
+beforeEach(() => require('./helpers/payment-journal.cjs').install(mock));
 afterEach(() => { mock.restoreAll(); process.env = { ...originalEnv }; });
 const setupPurchase = (available = products) => {
     mock.method(TabProduct, 'find', filter => { assert.equal(filter.active, true); return query(available); });
@@ -40,8 +41,10 @@ const setupMail = order => {
         if (order.status !== 'paid' || locked || sent) return query(null); locked = true; return query(order);
     });
     const updates = [];
-    mock.method(Checkout, 'updateOne', async (filter, update) => { updates.push(update); if (update.$set.emailSentAt) sent = true; locked = false; });
+    mock.method(Checkout, 'updateOne', async (filter, update) => { updates.push(update); if (update.$set.emailSentAt) { sent = true; locked = false; } return { matchedCount: 1 }; });
     mock.method(fs, 'statSync', () => ({ size: 1024 }));
+    const read = fs.readFileSync.bind(fs);
+    mock.method(fs, 'readFileSync', (file, ...options) => /(?:first|second)\.pdf$/.test(String(file)) ? Buffer.alloc(1024) : read(file, ...options));
     const messages = [];
     mock.method(require('nodemailer'), 'createTransport', () => ({ sendMail: async mail => { messages.push(mail); } }));
     return { messages, updates };
@@ -96,12 +99,14 @@ test('one paid bulk order sends one email with every tab attachment and every pu
     await Promise.all([payments.deliverEmail(orderId), payments.deliverEmail(orderId)]); await payments.deliverEmail(orderId);
     assert.equal(messages.length, 1); const mail = messages[0]; assert.equal(mail.to, order.customerEmail); assert.equal(mail.attachments.length, 2);
     for (const item of order.digitalItems) { assert.ok(mail.text.includes(item.title)); assert.ok(mail.text.includes(`item=${item.product}`)); assert.ok(mail.text.includes(item.token)); }
-    assert.equal(new Set(mail.attachments.map(a => a.filename)).size, 2); assert.ok(updates[0].$set.emailSentAt);
+    assert.equal(new Set(mail.attachments.map(a => a.filename)).size, 2); assert.ok(updates.at(-1).$set.emailSentAt);
 });
 
 test('large combined deliveries keep a download and video link for every item while limiting total attachments', async () => {
     const order = bulkOrder(), { messages } = setupMail(order);
     mock.method(fs, 'statSync', () => ({ size: 8 * 1024 * 1024 }));
+    const read = fs.readFileSync.bind(fs);
+    mock.method(fs, 'readFileSync', (file, ...options) => /(?:first|second)\.pdf$/.test(String(file)) ? Buffer.alloc(8 * 1024 * 1024) : read(file, ...options));
     await payments.deliverEmail(orderId); assert.equal(messages.length, 1); assert.equal(messages[0].attachments.length, 1);
     for (const item of order.digitalItems) {
         assert.ok(messages[0].text.includes(`/tab?token=${item.token}&item=${item.product}`));
@@ -109,11 +114,14 @@ test('large combined deliveries keep a download and video link for every item wh
     }
 });
 
-test('a missing purchased file retries the whole email rather than sending an incomplete delivery', async () => {
+test('a missing purchased attachment sends one email with every protected link and a delivery warning', async () => {
     const order = bulkOrder(), { messages, updates } = setupMail(order);
     mock.method(fs, 'statSync', file => { if (file.endsWith('second.pdf')) throw new Error('fixture missing file'); return { size: 100 }; });
     mock.method(console, 'error', () => {});
-    await payments.deliverEmail(orderId); assert.equal(messages.length, 0); assert.ok(updates[0].$set.emailNextAttemptAt); assert.equal(updates[0].$set.emailSentAt, undefined);
+    await payments.deliverEmail(orderId); assert.equal(messages.length, 1); assert.ok(updates.at(-1).$set.emailSentAt);
+    assert.equal(updates.find(update => update.$set.emailWarnings)?.$set.emailWarnings.length, 1);
+    assert.equal(messages[0].attachments.length, 1);
+    for (const item of order.digitalItems) assert.ok(messages[0].text.includes(`item=${item.product}`));
 });
 
 test('bulk email links choose the matching paid snapshot and cannot expose another item with the same token', async () => {
@@ -141,7 +149,9 @@ test('mixed course/tab checkout retains course claims and only discounts course 
         assert.deepEqual(courses.map(c => String(c._id)), [courseId]); return { coupon: { _id: buyer, code: 'FREE' }, discount: 100000, finalAmount: 0 };
     });
     mock.method(require('../src/modules/payments/coupon.model.js'), 'findById', async () => ({ usedBy: [{ checkout: orderId }] }));
-    const claim = mock.method(require('../src/modules/payments/claims.js'), 'claim', async ids => ids.length === 1);
+    const claim = mock.method(require('../src/modules/payments/preparation.js'), 'prepare', async order => {
+        assert.equal(order.enrollments.length, 1); order.ready = true; return order;
+    });
     let saved; mock.method(Checkout, 'create', async data => { saved = data; return { ...data, _id: orderId, save: async () => {} }; });
     const req = { user: { id: buyer, role: 'student' }, body: { couponCode: 'FREE', items: [{ courseId, format: 'self_paced' }, ...products.map(p => ({ productId: p._id }))] } };
     const res = response(); await cart.checkout(req, res, next);
@@ -173,7 +183,7 @@ test('SePay confirms the exact bulk total once; repeated webhooks and worker run
     });
     const payload = { id: 1234, transferType: 'in', transferAmount: order.amount, accountNumber: order.accountNumber, content: order.reference };
     const webhook = async body => { const res = response(); await require('../src/modules/enrollments/online.controller.js').webhook({ get: () => 'Apikey fixture-key', body }, res, next); assert.deepEqual(res.data, { success: true }); };
-    await webhook({ ...payload, transferAmount: 30000 }); await payments.deliverEmail(orderId);
+    await webhook({ ...payload, id: 1233, transferAmount: 30000 }); await payments.deliverEmail(orderId);
     assert.equal(order.status, 'pending'); assert.equal(messages.length, 0);
     await webhook(payload); await webhook(payload); assert.equal(confirmations, 1);
     await payments.deliverEmail(orderId); await payments.deliverEmail(orderId);

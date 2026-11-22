@@ -18,6 +18,7 @@ exports.my = endpoint(async (req, res) => {
         _id: order._id, reference: order.reference, kind: order.kind || 'course',
         amount: order.amount, originalAmount: order.originalAmount ?? order.amount, discountAmount: order.discountAmount || 0,
         couponCode: order.couponCode, status: order.status, createdAt: order.createdAt, paidAt: order.paidAt,
+        expiresAt: order.expiresAt, paymentState: order.status === 'paid' ? 'paid' : order.expiresAt && order.expiresAt <= new Date() ? 'expired' : 'pending',
         enrollmentId: order.enrollment?._id || order.enrollments?.[0],
         enrollmentType: order.enrollment?.enrollmentType,
         tuitionId: order.tuition?._id,

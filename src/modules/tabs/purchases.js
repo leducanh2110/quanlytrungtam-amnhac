@@ -42,23 +42,32 @@ const emailBundle = async order => {
     const items = itemsOf(order);
     if (!items.length || items.some(item => !item.token || !item.tabFilename || !item.demoVideoUrl)) throw new Error('Delivery unavailable');
     const delivery = `${process.env.APP_URL?.replace(/\/$/, '')}/api/tabs/delivery/${order._id}`;
-    const attachments = []; let attachmentBytes = 0;
+    const attachments = [], warnings = []; let attachmentBytes = 0;
     // One SMTP message, with a combined attachment limit. Every item always has
     // private download + video links, including files too large to attach.
     const sections = [];
     for (const [index, item] of items.entries()) {
         const location = path.join(directory, path.basename(item.tabFilename));
-        const stat = require('../../shared/storage/objects.js').enabled() ? null : fs.statSync(location); // Fail the whole delivery if any purchased file is unavailable.
+        try {
+        const stat = require('../../shared/storage/objects.js').enabled() ? null : fs.statSync(location);
         if (!stat) {
             const result = await require('../../shared/storage/objects.js').attachment(location, filenameFor(order, item, index), 10 * 1024 * 1024 - attachmentBytes);
             if (result.attachment) { attachments.push(result.attachment); attachmentBytes += result.size; }
         } else if (attachmentBytes + stat.size <= 10 * 1024 * 1024) {
-            attachments.push({ filename: filenameFor(order, item, index), path: location }); attachmentBytes += stat.size;
+            const content = fs.readFileSync(location);
+            if (attachmentBytes + content.length <= 10 * 1024 * 1024) {
+                attachments.push({ filename: filenameFor(order, item, index), content }); attachmentBytes += content.length;
+            }
+        }
+        } catch {
+            // A failed attachment must not withhold activation codes or the
+            // other purchased files. Links still enforce the paid-order token.
+            warnings.push({ product: item.product, code: 'ATTACHMENT_UNAVAILABLE' });
         }
         const query = `token=${item.token}${order.digitalItems?.length ? `&item=${item.product}` : ''}`;
         sections.push(`${index + 1}. ${item.title}\nTải tab / bản nhạc:\n${delivery}/tab?${query}\nVideo đánh mẫu:\n${delivery}/video?${query}`);
     }
-    return { text: `${sections.join('\n\n')}\n\nMỗi sản phẩm đều có liên kết tải tài liệu và xem video ở trên. File nhỏ được đính kèm trong giới hạn tổng 10 MB; dùng liên kết để tải đầy đủ các file còn lại. Bạn không cần đăng nhập để mở các liên kết. Hãy giữ riêng email này.`, attachments };
+    return { text: `${sections.join('\n\n')}\n\nMỗi sản phẩm đều có liên kết tải tài liệu và xem video ở trên. File nhỏ được đính kèm trong giới hạn tổng 10 MB; dùng liên kết để tải đầy đủ các file còn lại. Bạn không cần đăng nhập để mở các liên kết. Hãy giữ riêng email này.${warnings.length ? '\nMột số file đính kèm tạm thời chưa sẵn sàng. Nếu liên kết tải cũng gặp lỗi, hãy liên hệ admin kèm mã đơn để được hỗ trợ.' : ''}`, attachments, warnings };
 };
 
 module.exports = { itemsOf, publicItems, normalizeIds, snapshot, filenameFor, emailBundle };

@@ -38,6 +38,7 @@ import OrderHistory from '../features/payments/pages/OrderHistory.jsx';
 const ManageUsers = lazy(() => import('../features/users/pages/ManageUsers.jsx'));
 const ManageCourses = lazy(() => import('../features/courses/pages/CourseManagement.jsx'));
 const ManageCoupons = lazy(() => import('../features/payments/pages/ManageCoupons.jsx'));
+const PaymentOperations = lazy(() => import('../features/payments/pages/PaymentOperations.jsx'));
 const ManageClasses = lazy(() => import('../features/classes/pages/ManageClasses.jsx'));
 const ManageMaterials = lazy(() => import('../features/materials/pages/ManageMaterials.jsx'));
 const ManageMonthlyFees = lazy(() => import('../features/tuition/pages/ManageMonthlyFees.jsx'));
@@ -98,7 +99,7 @@ export default function AppRoutes() {
         <Route path="/student/online" element={<ProtectedRoute roles={['student']}><LegacyOnlineRedirect /></ProtectedRoute>} />
         <Route path="/student/lectures" element={<ProtectedRoute roles={['student']}><LearningRoute feature="selfPaced"><SelfStudyLectures /></LearningRoute></ProtectedRoute>} />
         <Route path="/student/orders" element={<ProtectedRoute roles={['student']}><OrderHistory /></ProtectedRoute>} />
-        <Route path="/student/tuition" element={<ProtectedRoute roles={['student']}><LearningRoute feature="live"><MonthlyFees /></LearningRoute></ProtectedRoute>} />
+        <Route path="/student/tuition" element={<ProtectedRoute roles={['student']}><LearningRoute feature="tuition"><MonthlyFees /></LearningRoute></ProtectedRoute>} />
         <Route path="/consultations" element={<Messages />} />
         <Route path="/course-consultations" element={<LegacyConsultationRedirect />} />
     
@@ -110,6 +111,7 @@ export default function AppRoutes() {
         <Route path="/admin/lectures" element={<ProtectedRoute roles={['admin']}><ManageLectures /></ProtectedRoute>} />
         <Route path="/admin/categories" element={<ProtectedRoute roles={['admin']}><Navigate to="/admin/courses?view=categories" replace /></ProtectedRoute>} />
         <Route path="/admin/coupons" element={<ProtectedRoute roles={['admin']}><ManageCoupons /></ProtectedRoute>} />
+        <Route path="/admin/payment-operations" element={<ProtectedRoute roles={['admin']}><PaymentOperations /></ProtectedRoute>} />
         <Route path="/admin/tabs" element={<ProtectedRoute roles={['admin']}><ManageTabs /></ProtectedRoute>} />
         <Route path="/admin/classes" element={<ProtectedRoute roles={['admin']}><ManageClasses /></ProtectedRoute>} />
         <Route path="/admin/materials" element={<ProtectedRoute roles={['admin', 'teacher']}><ManageMaterials /></ProtectedRoute>} />

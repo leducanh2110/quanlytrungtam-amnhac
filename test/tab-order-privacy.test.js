@@ -28,7 +28,7 @@ async function setup(t) {
     });
     mock.method(User, 'findById', id => query({ _id: id, name: 'Fixture', role: 'student' }));
     mock.method(Checkout, 'findOne', filter => query(orders.find(row => matches(row, filter)) || null));
-    const updates = mock.method(Checkout, 'updateOne', async () => ({}));
+    const updates = mock.method(Checkout, 'updateOne', async () => ({ matchedCount: 1 }));
     const app = express(); app.use(express.json());
     app.use('/api/tabs', require('../src/modules/tabs/routes.js'));
     app.use('/api/checkouts', require('../src/modules/payments/checkout.routes.js')); app.use(errorHandler);

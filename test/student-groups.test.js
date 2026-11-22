@@ -1,4 +1,4 @@
-const { test, afterEach, mock } = require('node:test');
+const { test, beforeEach, afterEach, mock } = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
 const jwt = require('jsonwebtoken');
@@ -10,21 +10,22 @@ const access = require('../src/modules/enrollments/access.js');
 const { errorHandler } = require('../src/middlewares/errorHandler.js');
 const ids = { student: '1'.repeat(24), class: '2'.repeat(24), course: '3'.repeat(24), enrollment: '4'.repeat(24), other: '5'.repeat(24) };
 const query = data => ({ select() { return this; }, populate() { return this; }, sort() { return this; }, lean: async () => data });
+beforeEach(() => mock.method(Fee, 'exists', async () => null));
 afterEach(() => mock.restoreAll());
 
 for (const type of ['online_1v1', 'online_group', 'offline_class', 'offline_1v1', 'online']) {
     test(`${type} confirmed registration enables only live learning features`, async () => {
         mock.method(Enrollment, 'find', filter => { assert.equal(filter.student, ids.student); assert.equal(filter.status, 'confirmed'); return query([{ enrollmentType: type }]); });
         mock.method(Class, 'exists', async () => null);
-        assert.deepEqual(await access.get(ids.student), { hasEnrollment: true, canUseLearning: true, hasSelfPaced: false, hasLiveLearning: true });
+        assert.deepEqual(await access.get(ids.student), { hasEnrollment: true, canUseLearning: true, hasSelfPaced: false, hasLiveLearning: true, canPayTuition: true });
     });
 }
 test('both enrollment groups and a self-paced buyer with manual class membership get combined navigation', async () => {
     let enrollments = [{ enrollmentType: 'online_self_paced' }, { enrollmentType: 'offline_class' }], member = null;
     mock.method(Enrollment, 'find', () => query(enrollments)); mock.method(Class, 'exists', async () => member);
-    assert.deepEqual(await access.get(ids.student), { hasEnrollment: true, canUseLearning: true, hasSelfPaced: true, hasLiveLearning: true });
+    assert.deepEqual(await access.get(ids.student), { hasEnrollment: true, canUseLearning: true, hasSelfPaced: true, hasLiveLearning: true, canPayTuition: true });
     enrollments = [{ enrollmentType: 'online_self_paced' }]; member = { _id: ids.class };
-    assert.deepEqual(await access.get(ids.student), { hasEnrollment: true, canUseLearning: true, hasSelfPaced: true, hasLiveLearning: true });
+    assert.deepEqual(await access.get(ids.student), { hasEnrollment: true, canUseLearning: true, hasSelfPaced: true, hasLiveLearning: true, canPayTuition: true });
 });
 
 test('shared menu matches the self-paced, live, mixed and guest requirements exactly', async () => {

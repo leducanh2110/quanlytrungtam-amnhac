@@ -5,6 +5,7 @@ import { Button, Card } from '../../../components/ui/index.jsx';
 import SEO from '../../../components/SEO.jsx';
 import CheckoutExpiry from '../../payments/components/CheckoutExpiry.jsx';
 import useCheckoutExpired from '../../payments/hooks/useCheckoutExpired.js';
+import DeliveryNotice from '../../payments/components/DeliveryNotice.jsx';
 import { useCart } from '../../cart/context.js';
 import { useAuth } from '../../auth/context.js';
 
@@ -20,6 +21,10 @@ export default function TabOrder() {
   const token = readPurchases().find(item => item.id === id)?.token;
   const canRead = isAuthenticated || !!token;
   const expired = useCheckoutExpired(order);
+  const deliveryMessage = order?.emailDeliveryState === 'uncertain'
+    ? 'Chưa xác định được kết quả gửi email. Admin sẽ kiểm tra và hỗ trợ giao tài liệu.'
+    : order?.emailSentAt ? 'Đã gửi một email tổng hợp chứa các liên kết tài liệu và video đánh mẫu đã mua. Kiểm tra cả thư mục Spam.'
+      : 'Hệ thống đang chuẩn bị email tổng hợp. Đơn đã thanh toán vẫn được giữ nếu dịch vụ email tạm lỗi.';
   useEffect(() => {
     if (order?.status === 'paid') for (const item of order.lineItems || []) {
       if (item.product) removeFromCart(String(item.product), 'tab');
@@ -54,7 +59,7 @@ export default function TabOrder() {
         <div><h2 className="text-xl font-semibold break-words">{order.lineItems?.length > 1 ? `${order.lineItems.length} tab / bản nhạc` : order.productTitle}</h2><p className="mt-2 text-gray-500">Email nhận tài liệu: <strong className="break-all">{order.customerEmail}</strong></p><p className="text-sm mt-2">Mã đơn: <span className="break-all font-mono">{order.reference}</span></p></div>
         {!!order.lineItems?.length && <ul aria-label="Sản phẩm trong đơn" className="divide-y divide-border border-y border-border text-sm">{order.lineItems.map((item, index) => <li key={item.product || index} className="flex justify-between gap-4 py-3"><span className="min-w-0 break-words">{item.title}</span><span className="shrink-0">{Number(item.price).toLocaleString('vi-VN')}đ</span></li>)}</ul>}
         <CheckoutExpiry order={order} guestToken={token} onRenewed={data => setOrder(old => ({ ...old, ...data }))} />
-        {order.status === 'paid' ? <div className="bg-green-50 rounded-xl p-5 space-y-3"><h3 className="font-semibold text-green-700">Đã xác nhận thanh toán</h3><p>{order.emailSentAt ? 'Đã gửi một email chứa đầy đủ tài liệu và video đánh mẫu của tất cả sản phẩm trong đơn. Kiểm tra cả thư mục Spam.' : 'Hệ thống đang gửi một email tổng hợp đầy đủ tài liệu và video. Nếu dịch vụ email tạm lỗi, đơn vẫn được giữ và thư sẽ tự gửi lại.'}</p><Button variant="outline" loading={busy} onClick={resend}>Gửi lại tài liệu qua email</Button></div> : expired ? null : <>
+        {order.status === 'paid' ? <div className="bg-green-50 rounded-xl p-5 space-y-3"><h3 className="font-semibold text-green-700">Đã xác nhận thanh toán</h3><p>{deliveryMessage}</p><DeliveryNotice order={order} /><Button variant="outline" loading={busy} onClick={resend}>Gửi lại tài liệu qua email</Button></div> : expired ? null : <>
           {order.qrUrl && failedQr !== order.qrUrl ? <img src={order.qrUrl} onError={() => setFailedQr(order.qrUrl)} alt="QR chuyển khoản mua tab / bản nhạc" className="w-full max-w-64 aspect-square h-auto mx-auto" /> : <p role="status" className="bg-surface-muted rounded-lg p-4 text-sm text-slate-600">Ảnh QR chưa tải được. Bạn có thể chuyển khoản theo thông tin ngân hàng, số tiền và nội dung bên dưới.</p>}<p className="text-3xl font-semibold tracking-tight text-center">{order.amount.toLocaleString('vi-VN')}đ</p><div className="text-center space-y-1"><p className="break-words">{order.bank} · {order.accountNumber}</p><p>{order.accountName}</p></div><p className="text-sm text-gray-600">Quét QR, chuyển đúng số tiền và giữ nguyên nội dung <strong className="break-all">{order.reference}</strong>. Trang tự cập nhật khi SePay xác nhận giao dịch. Không cần đăng nhập hoặc gửi ảnh minh chứng.</p><p className="text-sm text-gray-500">Giữ tab thanh toán này trong lúc chờ xác nhận. Tài liệu sẽ được gửi tới email đã nhập. Không thanh toán lại nếu ngân hàng đã trừ tiền.</p>
         </>}
         {notice && <p role="status" className="text-blue-700">{notice}</p>}

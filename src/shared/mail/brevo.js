@@ -51,7 +51,7 @@ async function send(mail) {
     const to = (Array.isArray(mail.to) ? mail.to : [mail.to]).map(recipient);
     if (!to.length) throw fail('EMAIL_MESSAGE_INVALID');
     const body = {
-        sender: { email: process.env.BREVO_SENDER_EMAIL.trim(), name: process.env.BREVO_SENDER_NAME?.trim() || 'DAT Music Center' },
+        sender: mail.brevoSender?.email ? mail.brevoSender : { email: process.env.BREVO_SENDER_EMAIL.trim(), name: process.env.BREVO_SENDER_NAME?.trim() || 'DAT Music Center' },
         to, subject: mail.subject,
         ...(mail.text !== undefined ? { textContent: mail.text } : {}),
         ...(mail.html !== undefined ? { htmlContent: mail.html } : {}),
@@ -60,6 +60,10 @@ async function send(mail) {
     // Brevo assigns its own Message-ID. Retain the existing logical ID only as
     // a custom correlation header, not as a replacement for business retry locks.
     if (mail.messageId) body.headers = { 'X-Dat-Message-Id': mail.messageId };
+    if (mail.idempotencyKey) {
+        if (!/^[a-f\d]{8}(-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(mail.idempotencyKey)) throw fail('EMAIL_MESSAGE_INVALID');
+        body.headers = { ...body.headers, idempotencyKey: mail.idempotencyKey };
+    }
     let response;
     try {
         response = await fetch('https://api.brevo.com/v3/smtp/email', {
@@ -71,6 +75,14 @@ async function send(mail) {
         throw new EmailError(error?.name === 'TimeoutError' || error?.name === 'AbortError' ? 'EMAIL_BREVO_TIMEOUT' : 'EMAIL_BREVO_NETWORK', 'brevo', { retryable: true });
     }
     if (response.status !== 201) {
+        if (response.status === 400 && mail.idempotencyKey) {
+            // Only this documented duplicate means the same request was already
+            // accepted. Other duplicate-parameter errors remain failures.
+            const detail = await response.json().catch(() => null);
+            if (detail?.code === 'duplicate_parameter' && /idempotency/i.test(detail.message || '')) {
+                return { deduplicated: true };
+            }
+        }
         // Never reflect provider response bodies: they may contain recipients,
         // message content, tokens or credentials. Log only an allowlisted code.
         await response.body?.cancel().catch(() => {});

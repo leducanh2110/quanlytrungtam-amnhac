@@ -53,7 +53,8 @@ export function AuthProvider({ children }) {
     try {
       const { data } = await authService.getLearningAccess();
       if (request === accessRequest.current.value) setAccess({ key: accessKey, hasEnrollment: data.hasEnrollment === true,
-        hasSelfPaced: data.hasSelfPaced === true, hasLiveLearning: data.hasLiveLearning === true, error: '' });
+        hasSelfPaced: data.hasSelfPaced === true, hasLiveLearning: data.hasLiveLearning === true,
+        canPayTuition: data.canPayTuition === true || data.hasLiveLearning === true, error: '' });
       return data.hasEnrollment === true;
     } catch {
       if (request === accessRequest.current.value) setAccess({ key: accessKey, hasEnrollment: false, error: 'Không thể kiểm tra đăng ký khóa học. Vui lòng thử lại.' });
@@ -117,6 +118,7 @@ export function AuthProvider({ children }) {
       hasEnrollment: !!token && access.key === accessKey && access.hasEnrollment,
       hasSelfPaced: !!token && access.key === accessKey && access.hasSelfPaced === true,
       hasLiveLearning: !!token && access.key === accessKey && access.hasLiveLearning === true,
+      canPayTuition: !!token && access.key === accessKey && access.canPayTuition === true,
       accessLoading: !!token && isStudent && access.key !== accessKey,
       accessError: access.key === accessKey ? access.error : '',
       refreshLearningAccess,

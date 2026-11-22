@@ -1,4 +1,4 @@
-const { test, afterEach, mock } = require('node:test');
+const { test, beforeEach, afterEach, mock } = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
 const jwt = require('jsonwebtoken');
@@ -21,6 +21,7 @@ const query = data => ({ select() { return this; }, populate() { return this; },
 const response = () => ({ code: 200, set() { return this; }, status(code) { this.code = code; return this; }, json(value) { this.data = value; return this; } });
 const next = error => { throw error; };
 const env = { ...process.env };
+beforeEach(() => require('./helpers/payment-journal.cjs').install(mock));
 afterEach(() => { mock.restoreAll(); process.env = { ...env }; });
 const feeDoc = overrides => ({ _id: ids.fee, student: ids.student, course: ids.course, class: ids.class,
     enrollment: ids.enrollment, enrollmentType: 'online_group', status: 'pending', amount: 100000,
@@ -251,7 +252,7 @@ test('tuition receipt SMTP failure preserves paid status and grants access befor
     mock.method(Class, 'exists', async () => true); people();
     const granted = mock.method(Enrollment, 'updateOne', async () => ({}));
     let retry;
-    mock.method(Checkout, 'updateOne', async (_, update) => { retry = update; });
+    mock.method(Checkout, 'updateOne', async (_, update) => { retry = update; return { matchedCount: 1 }; });
     mock.method(require('nodemailer'), 'createTransport', () => ({ sendMail: async mail => { assert.match(mail.subject, /học phí/); throw new Error('SMTP unavailable'); } }));
     await payments.deliverEmail(ids.order);
     assert.equal(fee.status, 'paid'); assert.equal(granted.mock.callCount(), 1);

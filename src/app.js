@@ -58,7 +58,7 @@ function createApp() {
 
     app.use('/uploads', require('./modules/materials/legacyAccess.js'), async (req, res, next) => {
         try { if (!await require('./shared/storage/objects.js').redirect(req, res, path.join(paths.uploads, req.path))) next(); } catch (error) { next(error); }
-    }, express.static(paths.uploads));
+    }, express.static(paths.uploads), (req, res) => res.status(404).json({ code: 'FILE_NOT_FOUND', message: 'Không tìm thấy tệp.' }));
 
     app.use('/api', require('./routes.js'));
 

@@ -22,7 +22,7 @@ const matches = (row, filter) => Object.entries(filter).every(([key, expected]) 
     if (expected && typeof expected === 'object' && '$ne' in expected) return expected.$ne === null ? value != null : value !== expected.$ne;
     return valueId(value) === valueId(expected);
 });
-const empty = { hasEnrollment: false, canUseLearning: false, hasSelfPaced: false, hasLiveLearning: false };
+const empty = { hasEnrollment: false, canUseLearning: false, hasSelfPaced: false, hasLiveLearning: false, canPayTuition: false };
 
 async function setup(t) {
     process.env.NODE_ENV = 'test'; process.env.FILE_STORAGE = 'local'; process.env.JWT_SECRET = 'payment-access-test-only';
@@ -35,6 +35,7 @@ async function setup(t) {
     mock.method(Class, 'exists', async () => null);
     mock.method(Class, 'find', () => query([]));
     mock.method(Fee, 'find', () => query([]));
+    mock.method(Fee, 'exists', async () => null);
     mock.method(Course, 'findById', () => query(course));
     mock.method(User, 'findById', () => query({ _id: ids.student, role: 'student' }));
     mock.method(Material, 'findById', () => query({ _id: ids.material, title: 'Private sheet', course: ids.course,

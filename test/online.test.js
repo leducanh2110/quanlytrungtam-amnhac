@@ -14,7 +14,13 @@ const nodemailer = require('nodemailer');
 const reference = 'GC0123456789ABCDEF0123';
 const id = () => new mongoose.Types.ObjectId().toString();
 const originalEnv = { ...process.env };
-beforeEach(() => { process.env.SEPAY_WEBHOOK_API_KEY = 'test-secret'; });
+beforeEach(() => {
+    require('./helpers/payment-journal.cjs').install(mock);
+    process.env.SEPAY_WEBHOOK_API_KEY = 'test-secret';
+    mock.method(require('../src/modules/payments/preparation.js'), 'prepare', async order => {
+        order.ready = true; if (order.amount === 0) { order.status = 'paid'; order.paidAt = new Date(); } return order;
+    });
+});
 afterEach(() => { mock.restoreAll(); process.env = { ...originalEnv }; });
 const response = () => ({ statusCode: 200, status(value) { this.statusCode = value; return this; }, json(value) { this.data = value; return this; } });
 const next = error => { throw error; };
@@ -163,7 +169,7 @@ test('email failure preserves paid status and schedules durable retry; retry sen
     const paid = order({ status: 'paid', emailAttempts: 1, student: id() });
     mock.method(Checkout, 'findOneAndUpdate', () => ({ select: async () => paid }));
     const updates = [];
-    mock.method(Checkout, 'updateOne', async (filter, change) => { updates.push(change); });
+    mock.method(Checkout, 'updateOne', async (filter, change) => { updates.push(change); return { matchedCount: 1 }; });
     mock.method(Enrollment, 'updateOne', async () => {});
     mock.method(Enrollment, 'findById', () => ({ select: async () => ({ course: id(), status: 'confirmed', accessCode: reference }) }));
     mock.method(User, 'findById', async () => ({ email: 'student@example.com', name: 'Student' }));
@@ -174,12 +180,12 @@ test('email failure preserves paid status and schedules durable retry; retry sen
     } }));
     mock.method(console, 'error', () => {});
     await payments.deliverEmail(paid._id);
-    assert.ok(updates[0].$set.emailNextAttemptAt instanceof Date);
-    assert.equal(updates[0].$set.status, undefined);
+    assert.ok(updates.at(-1).$set.emailNextAttemptAt instanceof Date);
+    assert.equal(updates.at(-1).$set.status, undefined);
     fail = false;
     await payments.deliverEmail(paid._id);
     assert.equal(delivered.to, 'student@example.com'); assert.match(delivered.text, new RegExp(reference));
-    assert.ok(updates[1].$set.emailSentAt instanceof Date);
+    assert.ok(updates.at(-1).$set.emailSentAt instanceof Date);
 });
 
 test('group enrollment opens a consultation and canonicalizes repeated course ids', async () => {
