@@ -1,5 +1,4 @@
 const User = require('../users/model.js');
-const Enrollment = require('../enrollments/model.js');
 const Class = require('../classes/model.js');
 const Course = require('../courses/model.js');
 const Checkout = require('../payments/checkout.model.js');
@@ -15,20 +14,12 @@ const yearRange = year => ({
 exports.get = endpoint(async (req, res) => {
     const year = req.query.year === undefined ? currentYear() : Number(req.query.year);
     const { start, end } = yearRange(year);
-    const learner = { $and: [{ $eq: ['$role', 'student'] }, { $or: [
-        { $gt: [{ $size: '$enrolled' }, 0] }, { $gt: [{ $size: '$member' }, 0] },
-    ] }] };
+    const learner = require('../users/roles.js').learnerExpression();
     const [people, classes, courses, payments] = await Promise.all([
         User.aggregate([
-            { $match: { role: { $in: ['student', 'teacher'] } } },
-            { $project: { role: 1 } },
-            { $lookup: { from: Enrollment.collection.name, let: { owner: '$_id' }, pipeline: [
-                { $match: { $expr: { $and: [{ $eq: ['$student', '$$owner'] }, { $in: ['$status', ['pending', 'confirmed']] }] } } },
-                { $limit: 1 },
-            ], as: 'enrolled' } },
-            { $lookup: { from: Class.collection.name, let: { owner: '$_id' }, pipeline: [
-                { $match: { $expr: { $in: ['$$owner', { $ifNull: ['$students', []] }] } } }, { $limit: 1 },
-            ], as: 'member' } },
+            { $match: { role: { $in: ['guest', 'student', 'teacher'] } } },
+            { $project: { role: 1, studentSince: 1 } },
+            require('../users/roles.js').paidLookup('$_id'),
             // Group each user once, regardless of their number of enrollments/classes.
             { $group: { _id: null, students: { $sum: { $cond: [learner, 1, 0] } },
                 teachers: { $sum: { $cond: [{ $eq: ['$role', 'teacher'] }, 1, 0] } } } },

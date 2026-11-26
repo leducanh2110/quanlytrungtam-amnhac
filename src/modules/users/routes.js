@@ -26,7 +26,8 @@ router.get('/teachers/admin', protect, adminOnly, userController.getTeachersAdmi
 // PUT    /api/users/:id      → sửa user
 // DELETE /api/users/:id      → xóa
 router.get('/', protect, adminOnly,
-    query('role').optional().isString().bail().isIn(['student', 'teacher', 'admin']),
+    query('role').optional().isString().bail().isIn(['guest', 'student', 'teacher', 'admin']),
+    query('customers').optional().isIn(['true', 'false']),
     query('search').optional().isString().bail().trim().isLength({ max: 100 }),
     handleValidation, userController.getAllUsers);
 router.post('/', protect, adminOnly, userController.createUser);

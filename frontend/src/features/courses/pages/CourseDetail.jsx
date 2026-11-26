@@ -27,7 +27,7 @@ export default function OnlineCourseDetail() {
   const [searchParams] = useSearchParams();
   const requestedFormat = searchParams.get('format');
   const navigate = useNavigate();
-  const { isAuthenticated, isStudent, refreshLearningAccess } = useAuth();
+  const { isAuthenticated, isCustomer, refreshLearningAccess } = useAuth();
   const [courseRetry, setCourseRetry] = useState(0);
   const fetchCourse = useCallback(config => courseService.getById(slug, config), [slug]);
   const courseResult = useRemoteData(`${slug}:${courseRetry}`, fetchCourse);
@@ -57,14 +57,14 @@ export default function OnlineCourseDetail() {
 
   const start = value => {
     if (!isAuthenticated) return navigate('/login', { state: { from: `/courses/${course.slug || course._id}` } });
-    if (!isStudent) return setError('Vui lòng dùng tài khoản học viên để đăng ký.');
+    if (!isCustomer) return setError('Vui lòng dùng tài khoản mua khóa học để đăng ký.');
     setError(''); setSelected(value); setMessage('');
   };
   const submit = async event => {
     event.preventDefault();
     if (!selected) return;
     if (!isAuthenticated) return navigate('/login', { state: { from: `/courses/${course.slug || course._id}?format=${selected}` } });
-    if (!isStudent) return setError('Vui lòng dùng tài khoản học viên để đăng ký.');
+    if (!isCustomer) return setError('Vui lòng dùng tài khoản mua khóa học để đăng ký.');
     setBusy(true); setError('');
     try {
       if (selected.startsWith('offline')) {

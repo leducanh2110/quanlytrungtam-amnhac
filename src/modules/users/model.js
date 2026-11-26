@@ -6,9 +6,10 @@ const userSchema = new mongoose.Schema({
     password: { type: String, required: true },
     role: { 
         type: String, 
-        enum: ['student', 'teacher', 'admin'], 
-        default: 'student' 
+        enum: ['guest', 'student', 'teacher', 'admin'],
+        default: 'guest'
     },
+    studentSince: Date,
     phoneNumber: { type: String },
     avatar: { type: String, default: '' },
     emailVerificationRequired: { type: Boolean, default: false },

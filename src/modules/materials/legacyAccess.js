@@ -11,11 +11,12 @@ module.exports = async (req, res, next) => {
         const material = await Material.findOne({ fileUrl: { $regex: `^${literal}$`, $options: 'i' } }).select('course status');
         if (!material) {
             // Only generated image directories are public; unknown legacy files fail closed.
-            if (/^\/(about|course-images|avatars)\/[a-f0-9-]{36}\.(jpg|jpeg|png|webp)$/i.test(normalized)) return next();
+            if (/^\/(about|course-images|tab-images|avatars)\/[a-f0-9-]{36}\.(jpg|jpeg|png|webp)$/i.test(normalized)) return next();
             return res.status(404).json({ message: 'Không tìm thấy tài liệu.' });
         }
         return protect(req, res, () => {
-            if (material.status === 'archived' && req.user.role === 'student') return res.status(404).json({ message: 'Không tìm thấy tài liệu!' });
+            if (req.user.role === 'guest') return require('../tuition/access.js').unpaid(res);
+            if (material.status === 'archived' && require('../users/roles.js').isCustomer(req.user.role)) return res.status(404).json({ message: 'Không tìm thấy tài liệu!' });
             Promise.resolve(material.course ? courseAccess(req, res, material.course) : true).then(allowed => {
                 if (allowed) {
                     // Legacy links download safely; inline previews use the typed API.

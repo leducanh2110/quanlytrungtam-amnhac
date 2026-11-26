@@ -5,6 +5,7 @@ const Submission = require('../assignments/submission.model.js');
 const Tuition = require('../tuition/legacy.model.js');
 const Class = require('../classes/model.js');
 const Assignment = require('../assignments/model.js');
+const roles = require('./roles.js');
 
 // ==================== HỌC VIÊN / GIẢNG VIÊN ====================
 
@@ -14,7 +15,7 @@ exports.getProfile = async (req, res, next) => {
         // req.user.id được lấy từ JWT token sau khi qua middleware protect
         const user = await User.findById(req.user.id).select('-password'); // không trả về password
         if (!user) return res.status(404).json({ message: 'Không tìm thấy người dùng!' });
-        res.json(user);
+        res.json(await roles.publicUser(user, req.user.role));
     } catch (error) {
         next(error);
     }
@@ -32,7 +33,7 @@ exports.updateProfile = async (req, res, next) => {
             { new: true, runValidators: true } // new: true = trả về document sau khi update
         ).select('-password');
 
-        res.json({ message: 'Cập nhật thành công!', user: updated });
+        res.json({ message: 'Cập nhật thành công!', user: await roles.publicUser(updated, req.user.role) });
     } catch (error) {
         next(error);
     }
@@ -53,6 +54,13 @@ exports.getAllUsers = async (req, res, next) => {
         // Xây dựng filter linh hoạt
         let filter = {};
         if (role) filter.role = role;
+        if (req.query.customers === 'true') filter.role = { $in: ['guest', 'student'] };
+        if (roles.isCustomer(role)) {
+            const paidIds = await require('../payments/checkout.model.js').distinct('student', roles.paidFilter());
+            filter.role = { $in: ['guest', 'student'] };
+            const paid = { $or: [{ studentSince: { $type: 'date' } }, { _id: { $in: paidIds } }] };
+            Object.assign(filter, role === 'student' ? { $and: [paid] } : { $nor: [paid] });
+        }
         if (search) {
             const literal = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
             filter.$or = ['name', 'email', 'phoneNumber'].map(field => ({ [field]: { $regex: literal, $options: 'i' } }));
@@ -60,16 +68,17 @@ exports.getAllUsers = async (req, res, next) => {
 
         const optionsOnly = req.query.view === 'options';
         const query = User.find(filter)
-            .select(optionsOnly ? 'name email role' : 'name email role phoneNumber avatar createdAt')
+            .select(optionsOnly ? 'name email role studentSince' : 'name email role studentSince phoneNumber avatar createdAt')
             .sort({ createdAt: -1, _id: -1 });
         const [users, total] = await Promise.all([pagination.apply(query, paging).lean(), paging ? User.countDocuments(filter) : null]);
-        if (optionsOnly) { res.set('Cache-Control', 'no-store'); return res.json({ users, total: total ?? users.length, ...pagination.info(paging, total) }); }
-        const studentIds = users.filter(user => user.role === 'student').map(user => user._id);
+        const resolved = (await roles.resolveMany(users)).map(({ studentSince: _since, ...user }) => user);
+        if (optionsOnly) { res.set('Cache-Control', 'no-store'); return res.json({ users: resolved, total: total ?? users.length, ...pagination.info(paging, total) }); }
+        const studentIds = resolved.filter(user => roles.isCustomer(user.role)).map(user => user._id);
         const summaries = await require('./learning-summary.js')(studentIds);
-        const grouped = users.map(user => {
+        const grouped = resolved.map(user => {
             const summary = summaries.get(String(user._id));
             return { ...user, group: user.role === 'teacher' ? 'teachers'
-                : user.role === 'admin' ? 'admins' : summary?.hasEnrollment ? 'students' : 'guests',
+                : user.role === 'admin' ? 'admins' : user.role === 'student' ? 'students' : 'guests',
                 ...(summary ? { learning: summary.learning } : {}),
             };
         });
@@ -93,8 +102,10 @@ exports.createUser = async (req, res, next) => {
             return res.status(400).json({ message: 'Mật khẩu phải có ít nhất 6 ký tự!' });
         }
 
-        const validRoles = ['student', 'teacher', 'admin'];
-        const r = validRoles.includes(role) ? role : 'student';
+        const validRoles = roles.values;
+        if (role && !validRoles.includes(role)) return res.status(400).json({ message: 'Vai trò không hợp lệ.' });
+        if (role === 'student') return res.status(400).json({ message: 'Tài khoản mới là Khách. Hệ thống tự chuyển thành Học viên khi thanh toán khóa học hoặc học phí thành công.' });
+        const r = role || 'guest';
 
         const emailTrim = String(email).trim();
         const exists = await User.findOne({ email: emailTrim });
@@ -127,7 +138,7 @@ exports.updateUserByAdmin = async (req, res, next) => {
             return res.status(404).json({ message: 'Không tìm thấy người dùng!' });
         }
 
-        const validRoles = ['student', 'teacher', 'admin'];
+        const validRoles = roles.values;
 
         if (role !== undefined && role !== null && role !== '') {
             if (!validRoles.includes(role)) {
@@ -135,6 +146,12 @@ exports.updateUserByAdmin = async (req, res, next) => {
             }
             if (req.params.id.toString() === req.user.id.toString() && user.role === 'admin' && role !== 'admin') {
                 return res.status(400).json({ message: 'Không thể tự gỡ quyền admin của chính mình!' });
+            }
+            if (roles.isCustomer(role)) {
+                const expected = await roles.resolve({ _id: user._id, role: 'guest', studentSince: user.studentSince });
+                if (role !== expected) return res.status(400).json({ message: expected === 'guest'
+                    ? 'Chỉ chuyển thành Học viên sau khi thanh toán khóa học hoặc học phí thành công.'
+                    : 'Tài khoản đã thanh toán khóa học hoặc học phí có vai trò Học viên.' });
             }
             user.role = role;
         }
@@ -166,7 +183,7 @@ exports.updateUserByAdmin = async (req, res, next) => {
         await user.save();
 
         const updated = await User.findById(user._id).select('-password');
-        res.json({ message: 'Cập nhật người dùng thành công!', user: updated });
+        res.json({ message: 'Cập nhật người dùng thành công!', user: await roles.publicUser(updated) });
     } catch (error) {
         next(error);
     }
@@ -177,7 +194,7 @@ exports.getUserById = async (req, res, next) => {
     try {
         const user = await User.findById(req.params.id).select('-password');
         if (!user) return res.status(404).json({ message: 'Không tìm thấy người dùng!' });
-        res.json(user);
+        res.json(await roles.publicUser(user));
     } catch (error) {
         next(error);
     }
@@ -187,14 +204,20 @@ exports.getUserById = async (req, res, next) => {
 exports.changeRole = async (req, res, next) => {
     try {
         const { role } = req.body;
-        const validRoles = ['student', 'teacher', 'admin'];
+        const validRoles = roles.values;
 
         if (!validRoles.includes(role)) {
-            return res.status(400).json({ message: 'Role không hợp lệ! Chỉ chấp nhận: student, teacher, admin' });
+            return res.status(400).json({ message: 'Vai trò không hợp lệ. Chỉ chấp nhận: guest, student, teacher, admin.' });
         }
 
         if (req.params.id.toString() === req.user.id.toString() && role !== 'admin') {
             return res.status(400).json({ message: 'Không thể tự gỡ quyền admin của chính mình!' });
+        }
+        if (roles.isCustomer(role)) {
+            const current = await User.findById(req.params.id);
+            if (!current) return res.status(404).json({ message: 'Không tìm thấy người dùng!' });
+            const expected = await roles.resolve({ _id: current._id, role: 'guest', studentSince: current.studentSince });
+            if (role !== expected) return res.status(400).json({ message: 'Vai trò Khách hoặc Học viên được xác định theo thanh toán khóa học và học phí.' });
         }
         const user = await User.findByIdAndUpdate(
             req.params.id,

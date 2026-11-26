@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const assignmentController = require('./controller.js');
-const { protect, teacherOrAdmin } = require('../auth/middleware.js');
+const { protect, teacherOrAdmin, studentOnly } = require('../auth/middleware.js');
 const { assignmentRules, handleValidation } = require('../../middlewares/validator.js');
 
 // ================================================================
@@ -10,7 +10,7 @@ const { assignmentRules, handleValidation } = require('../../middlewares/validat
 
 // Học viên xem bài tập của mình (phải đặt TRƯỚC /:id)
 // GET /api/assignments/my
-router.get('/my', protect, assignmentController.getMyAssignments);
+router.get('/my', protect, studentOnly, assignmentController.getMyAssignments);
 
 // Lấy bài tập theo lớp
 // GET /api/assignments/class/:classId

@@ -15,16 +15,8 @@ const globalLimiter = rateLimit({
     legacyHeaders: false,
 });
 
-// Giới hạn cho đăng nhập: 5 lần / 15 phút / IP (chống brute force)
-const loginLimiter = rateLimit({
-    windowMs: 15 * 60 * 1000,
-    max: 50,
-    message: {
-        message: 'Đăng nhập sai quá nhiều lần! Vui lòng thử lại sau 15 phút.',
-    },
-    standardHeaders: true,
-    legacyHeaders: false,
-});
+const createLoginLimiter = require('../modules/auth/login-limiter.js');
+const loginLimiter = createLoginLimiter();
 
 // Giới hạn cho đăng ký: 3 lần / 1 giờ / IP (chống spam tài khoản)
 const registerLimiter = rateLimit({
@@ -51,6 +43,7 @@ const uploadLimiter = rateLimit({
 module.exports = {
     globalLimiter,
     loginLimiter,
+    createLoginLimiter,
     registerLimiter,
     uploadLimiter,
 };

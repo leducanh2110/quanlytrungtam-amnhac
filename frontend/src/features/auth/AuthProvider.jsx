@@ -27,7 +27,7 @@ export function AuthProvider({ children }) {
   const [profileAttempt, setProfileAttempt] = useState(0);
   const [access, setAccess] = useState({ key: null, hasEnrollment: false, error: '' });
   const accessRequest = useRef({ value: 0 });
-  const accessKey = `${token || ''}:${user?.id || ''}:${user?.role || ''}`;
+  const accessKey = `${token || ''}:${user?.id || ''}`;
   const logout = useCallback(() => {
     accessRequest.current.value++;
     clearCartSession();
@@ -49,13 +49,20 @@ export function AuthProvider({ children }) {
     return () => { window.removeEventListener('auth:session-changed', changed); window.removeEventListener('storage', storage); window.removeEventListener('focus', focus); };
   }, []);
   const refreshLearningAccess = useCallback(async (config = {}) => {
-    if (!token || verifiedToken !== token || user?.role !== 'student') return false;
+    if (!token || verifiedToken !== token || !['guest', 'student'].includes(user?.role)) return false;
     const request = ++accessRequest.current.value;
     try {
       const { data } = await authService.getLearningAccess(config?.signal ? config : undefined);
-      if (!config?.signal?.aborted && request === accessRequest.current.value) setAccess({ key: accessKey, hasEnrollment: data.hasEnrollment === true,
+      if (!config?.signal?.aborted && request === accessRequest.current.value) {
+        if (['guest', 'student'].includes(data.role)) setUser(current => {
+          if (!current || current.role === data.role) return current;
+          const updated = { ...current, role: data.role };
+          localStorage.setItem('user', JSON.stringify(updated)); return updated;
+        });
+        setAccess({ key: accessKey, hasEnrollment: data.role !== 'guest' && data.hasEnrollment === true,
         hasSelfPaced: data.hasSelfPaced === true, hasLiveLearning: data.hasLiveLearning === true,
         canPayTuition: data.canPayTuition === true || data.hasLiveLearning === true, error: '' });
+      }
       return data.hasEnrollment === true;
     } catch {
       if (!config?.signal?.aborted && request === accessRequest.current.value) setAccess({ key: accessKey, hasEnrollment: false, error: 'Không thể kiểm tra đăng ký khóa học. Vui lòng thử lại.' });
@@ -67,7 +74,7 @@ export function AuthProvider({ children }) {
     return () => { requests.value++; };
   }, [accessKey]);
   usePolling(async config => { await refreshLearningAccess(config); return true; }, {
-    interval: 30000, enabled: !!token && verifiedToken === token && user?.role === 'student', requestKey: accessKey,
+    interval: 30000, enabled: !!token && verifiedToken === token && ['guest', 'student'].includes(user?.role), requestKey: accessKey,
   });
   const loading = !!token && verifiedToken !== token;
   useEffect(() => {
@@ -108,18 +115,20 @@ export function AuthProvider({ children }) {
   const isAdmin = user?.role === 'admin';
   const isTeacher = user?.role === 'teacher';
   const isStudent = user?.role === 'student';
+  const isGuest = user?.role === 'guest';
+  const isCustomer = isGuest || isStudent;
 
   return (
     <AuthContext.Provider value={{
       user, token, loading, sessionError,
       retrySession: () => { setSessionError(''); setProfileAttempt(value => value + 1); },
       login, register, logout, updateProfile,
-      isAdmin, isTeacher, isStudent,
-      hasEnrollment: !!token && access.key === accessKey && access.hasEnrollment,
-      hasSelfPaced: !!token && access.key === accessKey && access.hasSelfPaced === true,
-      hasLiveLearning: !!token && access.key === accessKey && access.hasLiveLearning === true,
+      isAdmin, isTeacher, isStudent, isGuest, isCustomer,
+      hasEnrollment: !!token && isStudent && access.key === accessKey && access.hasEnrollment,
+      hasSelfPaced: !!token && isStudent && access.key === accessKey && access.hasSelfPaced === true,
+      hasLiveLearning: !!token && isStudent && access.key === accessKey && access.hasLiveLearning === true,
       canPayTuition: !!token && access.key === accessKey && access.canPayTuition === true,
-      accessLoading: !!token && isStudent && access.key !== accessKey,
+      accessLoading: !!token && isCustomer && access.key !== accessKey,
       accessError: access.key === accessKey ? access.error : '',
       refreshLearningAccess,
       isAuthenticated: !!token && verifiedToken === token,

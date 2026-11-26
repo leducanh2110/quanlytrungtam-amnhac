@@ -26,6 +26,7 @@ const bulkOrder = () => ({ _id: orderId, kind: 'digital', amount: 80000, referen
 });
 const originalEnv = { ...process.env };
 beforeEach(() => require('./helpers/payment-journal.cjs').install(mock));
+beforeEach(() => mock.method(User, 'updateOne', async () => ({})));
 afterEach(() => { mock.restoreAll(); process.env = { ...originalEnv }; });
 const setupPurchase = (available = products) => {
     mock.method(TabProduct, 'find', filter => { assert.equal(filter.active, true); return query(available); });

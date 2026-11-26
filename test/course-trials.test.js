@@ -28,7 +28,7 @@ async function setup(t) {
     mock.method(Class, 'countDocuments', async () => 0);
     mock.method(Enrollment, 'countDocuments', async () => 0);
     mock.method(require('jsonwebtoken'), 'verify', role => ({ id: role }));
-    mock.method(User, 'findById', role => query({ _id: role, role }));
+    mock.method(User, 'findById', role => query({ _id: role, role, studentSince: new Date(0) }));
     const app = express(); app.use(express.json());
     app.use('/api/lectures', require('../src/modules/lectures/routes.js'));
     app.use('/api/courses', require('../src/modules/courses/routes.js')); app.use(errorHandler);

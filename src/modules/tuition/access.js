@@ -11,11 +11,14 @@ const deny = res => {
     return false;
 };
 const enrollmentAccess = async (req, res, enrollment) => {
-    if (req.user.role !== 'student' || !types.includes(enrollment.enrollmentType)) return true;
+    if (require('../users/roles.js').isStaff(req.user.role)) return true;
+    if (req.user.role !== 'student') return unpaid(res);
+    if (!types.includes(enrollment.enrollmentType)) return true;
     return blocked(enrollment, await debts(req.user.id)) ? deny(res) : true;
 };
 const classAccess = async (req, res, cls) => {
-    if (req.user.role !== 'student') return true;
+    if (require('../users/roles.js').isStaff(req.user.role)) return true;
+    if (req.user.role !== 'student') return unpaid(res);
     const bills = await debts(req.user.id);
     if (!bills.length) return true;
     if (bills.some(bill => id(bill.class) === id(cls))) return deny(res);
@@ -44,11 +47,16 @@ const accessible = async student => {
     };
 };
 const courseAccess = async (req, res, course) => {
-    if (req.user.role !== 'student') return true;
+    if (require('../users/roles.js').isStaff(req.user.role)) return true;
+    if (req.user.role !== 'student') return unpaid(res);
     const allowed = await accessible(req.user.id);
     if (allowed.courses.includes(id(course))) return true;
     if (allowed.blockedCourses.includes(id(course))) return deny(res);
     res.status(403).json({ message: 'Bạn chưa có quyền truy cập tài liệu của khóa học này.' });
     return false;
 };
-module.exports = { types, debts, blocked, deny, enrollmentAccess, classAccess, accessible, courseAccess, id };
+const unpaid = res => {
+    res.status(403).json({ code: 'PAYMENT_REQUIRED', message: 'Vui lòng hoàn tất thanh toán khóa học hoặc học phí để sử dụng chức năng học tập.' });
+    return false;
+};
+module.exports = { types, debts, blocked, deny, unpaid, enrollmentAccess, classAccess, accessible, courseAccess, id };

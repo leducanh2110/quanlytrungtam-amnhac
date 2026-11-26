@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { useAuth } from '../context.js';
@@ -14,10 +14,21 @@ export default function Login() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [verifyEmail, setVerifyEmail] = useState('');
+  const [blockedUntil, setBlockedUntil] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+  const [attemptsRemaining, setAttemptsRemaining] = useState(null);
+  const secondsLeft = Math.max(0, Math.ceil((blockedUntil - now) / 1000));
+  useEffect(() => {
+    if (!blockedUntil) return;
+    const timer = setInterval(() => { const current = Date.now(); setNow(current); if (current >= blockedUntil) { clearInterval(timer); setBlockedUntil(0); setError(''); setAttemptsRemaining(null); } }, 1000);
+    return () => clearInterval(timer);
+  }, [blockedUntil]);
 
-  const { register, handleSubmit, formState: { errors } } = useForm();
+  const { register, handleSubmit, setError: setFieldError, clearErrors, formState: { errors } } = useForm();
 
   const onSubmit = async (data) => {
+    if (loading || Date.now() < blockedUntil) return;
+    clearErrors();
     setError('');
     setVerifyEmail('');
     setLoading(true);
@@ -29,10 +40,17 @@ export default function Login() {
       }
       if (user.role === 'admin') navigate('/admin/users');
       else if (user.role === 'teacher') navigate('/teacher/classes');
+      else if (user.role === 'guest') navigate('/student/orders');
       else navigate('/dashboard');
     } catch (err) {
-      setError(err.response?.data?.message || 'Đăng nhập thất bại!');
-      if (err.response?.data?.code === 'EMAIL_NOT_VERIFIED') setVerifyEmail(data.email);
+      const result = err.response?.data;
+      if (result?.code === 'ACCOUNT_NOT_FOUND') setFieldError('email', { type: 'server', message: result.message }, { shouldFocus: true });
+      else if (result?.code === 'INVALID_PASSWORD') setFieldError('password', { type: 'server', message: result.message }, { shouldFocus: true });
+      else setError(result?.message || (err.response ? 'Máy chủ tạm thời chưa xử lý được yêu cầu. Vui lòng thử lại.' : 'Không thể kết nối máy chủ. Vui lòng kiểm tra mạng và thử lại.'));
+      if (result?.code === 'EMAIL_NOT_VERIFIED') setVerifyEmail(data.email);
+      setAttemptsRemaining(Number.isInteger(result?.attemptsRemaining) ? result.attemptsRemaining : null);
+      const retry = Number(result?.retryAfterSeconds || err.response?.headers?.['retry-after']);
+      if (Number.isFinite(retry) && retry > 0) { const current = Date.now(); setNow(current); setBlockedUntil(current + retry * 1000); }
     } finally {
       setLoading(false);
     }
@@ -45,10 +63,12 @@ export default function Login() {
           {location.state?.message && <p role="status" className="mb-4 text-sm text-green-700">{location.state.message}</p>}
           {verifyEmail && <Link className="mb-4 block text-sm text-blue-600" to="/verify-email" state={{ email: verifyEmail, from }}>Gửi lại email xác thực →</Link>}
           {error && (
-            <div className="mb-4 px-3 py-2 rounded-lg bg-red-50 text-red-600 text-sm">
+            <div role="alert" className="mb-4 px-3 py-2 rounded-lg bg-red-50 text-red-600 text-sm">
               {error}
             </div>
           )}
+          {secondsLeft > 0 ? <p role="status" className="text-sm text-amber-800">Bạn có thể thử đăng nhập lại sau {Math.floor(secondsLeft / 60)} phút {secondsLeft % 60} giây.</p>
+            : attemptsRemaining !== null && attemptsRemaining > 0 && <p role="status" className="text-sm text-slate-500">Còn {attemptsRemaining} lần thử trước khi phải chờ 5 phút.</p>}
 
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             <Input
@@ -71,7 +91,7 @@ export default function Login() {
               })}
             />
 
-            <Button type="submit" className="w-full" loading={loading}>
+            <Button type="submit" className="w-full" loading={loading} disabled={secondsLeft > 0}>
               Đăng nhập
             </Button>
           </form>

@@ -54,19 +54,24 @@ const serializeCheckout = order => ({
 const fulfill = async order => {
     if (order.status === 'paid') await require('./coupons.js').commit(order);
     if (order.kind === 'tuition') {
-        if (order.status === 'paid') await require('../tuition/service.js').fulfill(order);
+        if (order.status === 'paid') {
+            await require('../tuition/service.js').fulfill(order);
+            await require('../users/roles.js').promote(order.student, order.paidAt);
+        }
         return;
     }
     if (order.kind === 'digital') return;
     if (order.status !== 'paid') return;
     if (order.kind === 'cart') {
         for (const enrollment of order.enrollments) await fulfill({ kind: 'course', status: 'paid', enrollment });
+        if (order.enrollments.length) await require('../users/roles.js').promote(order.student, order.paidAt);
         return;
     }
     await Enrollment.updateOne({ _id: order.enrollment, status: { $ne: 'cancelled' } },
         { $set: { status: 'confirmed' } });
     await Enrollment.updateOne({ _id: order.enrollment, accessCode: { $exists: false } },
         { $set: { accessCode: code() } });
+    await require('../users/roles.js').promote(order.student, order.paidAt);
 };
 
 const sendMail = require('../../shared/mail/transport.js').send;

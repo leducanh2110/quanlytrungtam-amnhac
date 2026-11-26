@@ -12,7 +12,7 @@ afterEach(() => mock.restoreAll());
 
 test('an empty buyer cannot see another buyers paid order, even with forged query parameters', async t => {
     mock.method(jwt, 'verify', token => ({ id: token === 'buyer' ? b : a }));
-    mock.method(User, 'findById', id => query({ _id: id, role: 'student', name: 'Student' }));
+    mock.method(User, 'findById', id => query({ _id: id, role: 'student', studentSince: new Date(0), name: 'Student' }));
     const rows = [{ _id: orderId, student: b, kind: 'cart', reference: 'GC' + 'A'.repeat(20), amount: 1000, status: 'paid', lineItems: [{ title: 'Private purchase', price: 1000, course }], enrollments: [target] }];
     const own = filter => { assert.ok([a, b].includes(String(filter.student)), 'A signed-in owner filter is mandatory'); return rows.filter(row => row.student === String(filter.student)); };
     mock.method(Checkout, 'countDocuments', async filter => own(filter).length);

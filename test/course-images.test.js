@@ -27,7 +27,7 @@ async function serve(t) {
     mock.method(fs, 'writeFile', async (file, bytes, options) => { assert.equal(path.dirname(file), images.directory); assert.equal(options.flag, 'wx'); files.set(file, Buffer.from(bytes)); });
     mock.method(fs, 'unlink', async file => { if (!files.delete(file)) throw Object.assign(new Error('not found'), { code: 'ENOENT' }); });
     mock.method(jwt, 'verify', token => ({ id: token }));
-    mock.method(User, 'findById', id => ({ select: async () => ({ _id: id, role: id }) }));
+    mock.method(User, 'findById', id => ({ select: async () => ({ _id: id, role: id, studentSince: new Date(0) }) }));
     mock.method(Course, 'exists', async () => false);
     mock.method(Category, 'exists', async () => true);
     mock.method(Course.prototype, 'save', async function () { await this.validate(); return this; });

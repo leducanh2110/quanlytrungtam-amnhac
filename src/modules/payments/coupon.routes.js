@@ -1,7 +1,7 @@
 const router = require('express').Router();
 const { body } = require('express-validator');
 const controller = require('./coupon.controller.js');
-const { protect, adminOnly, studentOnly } = require('../auth/middleware.js');
+const { protect, adminOnly, customerOnly } = require('../auth/middleware.js');
 const { mongoIdParam, handleValidation } = require('../../middlewares/validator.js');
 const rules = partial => [
     body('code').if(value => !partial || value !== undefined).isString().bail().trim().toUpperCase().matches(/^[A-Z0-9_-]{2,40}$/).withMessage('Mã gồm 2-40 chữ, số, dấu gạch ngang hoặc gạch dưới.'),
@@ -14,7 +14,7 @@ const rules = partial => [
     body('isActive').optional().isBoolean({ strict: true }),
 ];
 router.use(protect);
-router.post('/validate', studentOnly,
+router.post('/validate', customerOnly,
     body('code').isString().bail().trim().isLength({ min: 2, max: 40 }),
     body('courseId').if((value, { req }) => !req.body.items).isString().bail().isMongoId(),
     body('items').optional().isArray({ min: 1, max: 30 }),

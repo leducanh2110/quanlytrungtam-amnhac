@@ -22,13 +22,14 @@ const response = () => ({ code: 200, set() { return this; }, status(code) { this
 const next = error => { throw error; };
 const env = { ...process.env };
 beforeEach(() => require('./helpers/payment-journal.cjs').install(mock));
+beforeEach(() => mock.method(User, 'updateOne', async () => ({})));
 afterEach(() => { mock.restoreAll(); process.env = { ...env }; });
 const feeDoc = overrides => ({ _id: ids.fee, student: ids.student, course: ids.course, class: ids.class,
     enrollment: ids.enrollment, enrollmentType: 'online_group', status: 'pending', amount: 100000,
     period: '2026-11', dueDate: new Date(Date.now() - 86400000), title: 'Học phí tháng 11', className: 'Lớp tối', courseTitle: 'Guitar', ...overrides });
 const caller = (role = 'student') => ({ user: { id: ids[role], role } });
 function people() {
-    mock.method(User, 'findById', id => query({ _id: id, role: Object.keys(ids).find(key => ids[key] === String(id)), name: 'Student', email: 'student@example.com' }));
+    mock.method(User, 'findById', id => query({ _id: id, studentSince: new Date(0), role: Object.keys(ids).find(key => ids[key] === String(id)), name: 'Student', email: 'student@example.com' }));
 }
 async function serve(t) {
     people(); mock.method(jwt, 'verify', role => ({ id: ids[role] }));

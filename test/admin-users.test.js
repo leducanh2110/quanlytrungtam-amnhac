@@ -1,4 +1,4 @@
-const { test, afterEach, mock } = require('node:test');
+const { test, beforeEach, afterEach, mock } = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
 const jwt = require('jsonwebtoken');
@@ -15,9 +15,10 @@ const accounts = [
     { _id: id('5'), name: 'Admin', role: 'admin' },
 ];
 afterEach(() => mock.restoreAll());
+beforeEach(() => mock.method(require('../src/modules/payments/checkout.model.js'), 'distinct', async () => []));
 async function serve(t) {
     mock.method(jwt, 'verify', role => ({ id: role }));
-    mock.method(User, 'findById', role => ({ select: async () => ({ _id: role, role }) }));
+    mock.method(User, 'findById', role => ({ select: async () => ({ _id: role, role, studentSince: new Date(0) }) }));
     const app = express(); app.use('/api/users', require('../src/modules/users/routes.js')); app.use(errorHandler);
     const server = await new Promise(resolve => { const listener = app.listen(0, '127.0.0.1', () => resolve(listener)); });
     t.after(() => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); }));
@@ -26,12 +27,12 @@ async function serve(t) {
 function findUsers(callback, rows = accounts) {
     mock.method(User, 'find', filter => {
         callback?.(filter);
-        return { select(fields) { assert.equal(fields, 'name email role phoneNumber avatar createdAt'); return this; },
+        return { select(fields) { assert.equal(fields, 'name email role studentSince phoneNumber avatar createdAt'); return this; },
             sort() { return this; }, lean: async () => rows };
     });
 }
 const query = data => ({ select() { return this; }, populate() { return this; }, lean: async () => data });
-test('admin user groups use active enrollments or class membership and preserve staff roles', async t => {
+test('unpaid enrollments and class placement remain guests and staff roles are preserved', async t => {
     findUsers();
     mock.method(Enrollment, 'find', filter => {
         assert.deepEqual(filter.status.$in, ['pending', 'confirmed']);
@@ -45,15 +46,15 @@ test('admin user groups use active enrollments or class membership and preserve 
     const request = await serve(t); const response = await request();
     assert.equal(response.status, 200); assert.equal(response.headers.get('cache-control'), 'no-store');
     const data = await response.json();
-    assert.deepEqual(data.users.map(user => user.group), ['students', 'students', 'guests', 'teachers', 'admins']);
-    assert.equal(data.users[2].role, 'student'); assert.equal(data.total, 5);
+    assert.deepEqual(data.users.map(user => user.group), ['guests', 'guests', 'guests', 'teachers', 'admins']);
+    assert.equal(data.users[2].role, 'guest'); assert.equal(data.total, 5);
     assert.equal(data.users[0].learning.courses[0].registrations[0].status, 'pending'); assert.equal(data.users[0].learning.classes.length, 0);
     assert.equal(data.users[1].learning.courses[0].throughClass, true); assert.equal(data.users[1].learning.courses[0].registrations.length, 0);
     assert.equal(data.users[1].learning.classes[0].name, 'Lớp tối'); assert.equal(data.users[3].learning, undefined);
 });
 test('admin user search matches name, email and phone with literal escaped regular expressions', async t => {
     findUsers(filter => {
-        assert.equal(filter.role, 'student'); assert.deepEqual(filter.$or.map(value => Object.keys(value)[0]), ['name', 'email', 'phoneNumber']);
+        assert.deepEqual(filter.role, { $in: ['guest', 'student'] }); assert.ok(filter.$and); assert.deepEqual(filter.$or.map(value => Object.keys(value)[0]), ['name', 'email', 'phoneNumber']);
         for (const item of filter.$or) {
             const pattern = Object.values(item)[0]; assert.equal(pattern.$options, 'i');
             const regex = new RegExp(pattern.$regex, 'i'); assert.ok(regex.test('A+B[1].*')); assert.equal(regex.test('AAAB1xyz'), false);
@@ -108,7 +109,7 @@ test('staff-only user listings do not query student learning data', async t => {
 test('invalid search values and roles are rejected before database access', async t => {
     const find = mock.method(User, 'find', () => { throw new Error('Must validate first'); });
     const request = await serve(t);
-    for (const query of ['?search[x]=a', '?search=a&search=b', `?search=${'a'.repeat(101)}`, '?role=guest', '?role[$ne]=admin']) {
+    for (const query of ['?search[x]=a', '?search=a&search=b', `?search=${'a'.repeat(101)}`, '?role=visitor', '?role[$ne]=admin']) {
         assert.equal((await request(query)).status, 400, query);
     }
     assert.equal(find.mock.callCount(), 0);

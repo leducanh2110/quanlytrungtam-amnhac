@@ -21,7 +21,7 @@ async function setup(t, overrides = {}, extension = 'pdf') {
     t.after(() => fs.unlink(file));
     const material = { _id: id, title: 'Material', originalName: 'Bản nhạc.pdf', fileUrl: `/uploads/${filename}`, fileType: 'pdf', course, status: 'active', ...overrides };
     mock.method(Material, 'findById', () => query(material));
-    mock.method(User, 'findById', () => query({ _id: id, role: 'student', name: 'Student', email: 'student@example.com' }));
+    mock.method(User, 'findById', () => query({ _id: id, role: 'student', studentSince: new Date(0), name: 'Student', email: 'student@example.com' }));
     mock.method(jwt, 'verify', () => ({ id }));
     const permit = mock.method(access, 'courseAccess', async () => true);
     const app = express(); app.use('/api/materials', require('../src/modules/materials/routes.js')); app.use(errorHandler);

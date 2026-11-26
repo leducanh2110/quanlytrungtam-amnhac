@@ -54,17 +54,18 @@ exports.uploadMaterial = mutateFile(async (req, res, next) => {
 // ================================================================
 exports.getAllMaterials = async (req, res, next) => {
     try {
+        if (req.user.role === 'guest') return require('../tuition/access.js').unpaid(res);
         const pagination = require('../../shared/utils/pagination.js'), paging = pagination.parse(req.query);
         const { category, course, fileType, search, tag, status } = req.query;
 
         let filter = {};
 
         // Mặc định chỉ hiện tài liệu active
-        filter.status = req.user.role === 'student' ? 'active' : status || 'active';
+        filter.status = require('../users/roles.js').isCustomer(req.user.role) ? 'active' : status || 'active';
 
         if (category) filter.category = category;
         if (course) filter.course = course;
-        if (req.user.role === 'student') {
+        if (require('../users/roles.js').isCustomer(req.user.role)) {
             const allowed = await require('../tuition/access.js').accessible(req.user.id);
             filter.$and = [{ $or: [{ course: null }, { course: { $in: allowed.courses } }] }];
         }
@@ -112,7 +113,7 @@ exports.getMaterialById = async (req, res, next) => {
             .populate('course', 'title price duration')
             .populate('uploadedBy', 'name email');
 
-        if (!material || (material.status === 'archived' && req.user.role === 'student')) {
+        if (!material || (material.status === 'archived' && require('../users/roles.js').isCustomer(req.user.role))) {
             return res.status(404).json({ message: 'Không tìm thấy tài liệu!' });
         }
 

@@ -18,7 +18,7 @@ const money = value => `${Number(value).toLocaleString('vi-VN')}đ`;
 export default function Cart() {
   const { items, selectFormat, removeFromCart, clearCart, storageError } = useCart();
   const { selectedItems, selectedKeys, setItemSelected, selectAll, selectNone, storageError: selectionError } = useCartSelection(items);
-  const { isAuthenticated, isStudent, user, refreshLearningAccess } = useAuth();
+  const { isAuthenticated, isCustomer, user, refreshLearningAccess } = useAuth();
   const navigate = useNavigate();
   const [courses, setCourses] = useState([]);
   const [products, setProducts] = useState([]);
@@ -85,7 +85,7 @@ export default function Cart() {
     if (selectionLocked || !selectedItems.length) return;
     if (invalid || catalogError) return setError('Vui lòng kiểm tra các sản phẩm trong giỏ trước khi thanh toán.');
     if (hasCourses && !isAuthenticated) return navigate('/login', { state: { from: '/cart' } });
-    if (hasCourses && !isStudent) return setError('Vui lòng đăng nhập bằng tài khoản học viên để mua khóa học.');
+    if (hasCourses && !isCustomer) return setError('Vui lòng đăng nhập bằng tài khoản mua khóa học.');
     if (!hasCourses && email.trim() !== confirmation.trim()) return setError('Hai địa chỉ email chưa khớp. Vui lòng kiểm tra trước khi thanh toán.');
     setBusy(true); setError('');
     try {
@@ -156,7 +156,7 @@ export default function Cart() {
           <Input label="Nhập lại email" aria-label="Nhập lại email" type="email" required maxLength={254} value={confirmation} disabled={busy} onChange={event => setConfirmation(event.target.value)} />
           <p className="text-xs text-gray-500">Kiểm tra kỹ email trước khi tạo đơn. Email nhận tài liệu được chốt cùng đơn hàng.</p>
         </div>}
-        {hasCourses && isStudent && <p className="text-sm text-gray-500 break-words">{hasTabs ? 'Mã khóa học, tất cả tài liệu và video sẽ được gửi trong một email tới ' : 'Mã kích hoạt được gửi tới '}<strong className="break-all">{user?.email}</strong>.</p>}
+        {hasCourses && isCustomer && <p className="text-sm text-gray-500 break-words">{hasTabs ? 'Mã khóa học, tất cả tài liệu và video sẽ được gửi trong một email tới ' : 'Mã kích hoạt được gửi tới '}<strong className="break-all">{user?.email}</strong>.</p>}
         {!selectedItems.length && <p className="text-sm text-gray-500">Chọn ít nhất một sản phẩm để thanh toán. Bạn có thể mua từng mục hoặc chọn nhiều mục cùng lúc.</p>}
         {!loading && invalid && <p className="text-sm text-amber-800 bg-amber-50 rounded-xl p-3">Chọn hình thức học, bỏ chọn hoặc xóa sản phẩm không còn khả dụng trước khi tiếp tục.</p>}
         <Button type="submit" data-cart-pay className="w-full" loading={busy} disabled={loading || !selectedItems.length || invalid || !!catalogError || pending || couponBusy}>{hasCourses ? isAuthenticated ? 'Thanh toán' : 'Đăng nhập để thanh toán' : 'Thanh toán QR'}</Button>

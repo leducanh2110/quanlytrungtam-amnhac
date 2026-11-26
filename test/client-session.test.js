@@ -43,3 +43,31 @@ test('a token changed by another tab is never silently sent under the old displa
     assert.equal(sent, false); assert.equal(changes, 1); assert.equal(session.apiSession().invalid, true);
     window.removeEventListener('auth:session-changed', changed);
 });
+
+test('invalid login credentials do not poison the anonymous session or cancel the next login', async () => {
+    const [{ default: api }, session] = await modules;
+    values.clear(); session.setApiToken(null); window.location.pathname = '/login';
+    let calls = 0;
+    const adapter = async config => {
+        calls++;
+        if (calls === 1) throw { config, response: { status: 401, data: { code: 'INVALID_PASSWORD' } } };
+        return { config, data: { token: 'new-account-token' }, status: 200 };
+    };
+    await assert.rejects(api.post('/auth/login', {}, { authAttempt: true, adapter }), error => error.response?.status === 401);
+    const response = await api.post('/auth/login', {}, { authAttempt: true, adapter });
+    assert.equal(calls, 2); assert.equal(response.data.token, 'new-account-token');
+    assert.equal(session.apiSession().invalid, false);
+});
+
+test('login is possible after an expired session, but a late login cannot overwrite a newer account', async () => {
+    const [{ default: api }, session] = await modules;
+    values.clear(); session.invalidateApiSession(); window.location.pathname = '/login';
+    const response = await api.post('/auth/login', {}, { authAttempt: true, adapter: async config => ({ config, status: 200, data: { token: 'fresh' } }) });
+    assert.equal(response.data.token, 'fresh');
+    session.setApiToken(null);
+    let complete, entered; const started = new Promise(resolve => { entered = resolve; });
+    const pending = api.post('/auth/login', {}, { authAttempt: true, adapter: config => new Promise(resolve => { complete = () => resolve({ config, status: 200, data: { token: 'old-login' } }); entered(); }) });
+    await started; values.set('token', 'newer-account'); session.setApiToken('newer-account'); complete();
+    await assert.rejects(pending, error => error.code === 'ERR_CANCELED');
+    assert.equal(session.apiSession().token, 'newer-account');
+});

@@ -12,7 +12,7 @@ const { errorHandler } = require('../src/middlewares/errorHandler.js');
 afterEach(() => mock.restoreAll());
 async function serve(t) {
     mock.method(jwt, 'verify', role => ({ id: role }));
-    mock.method(User, 'findById', role => ({ select: async () => ({ _id: role, role }) }));
+    mock.method(User, 'findById', role => ({ select: async () => ({ _id: role, role, studentSince: new Date(0) }) }));
     const app = express(); app.use('/api/dashboard', require('../src/modules/dashboard/routes.js')); app.use(errorHandler);
     const server = await new Promise(resolve => { const listener = app.listen(0, '127.0.0.1', () => resolve(listener)); });
     t.after(() => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); }));
@@ -76,17 +76,18 @@ test('revenue counts paid, finalized order amounts once and groups by paid date 
     assert.equal(data.timeZone, 'Asia/Ho_Chi_Minh'); assert.ok(Date.parse(data.generatedAt));
     assert.doesNotMatch(JSON.stringify(data), /email|reference|accountNumber|guestToken|accessCode/);
 });
-test('learner totals use current roles and active registrations or class membership with no duplicate users', async t => {
+test('learner totals use confirmed course payments with no duplicate users', async t => {
     stats();
     mock.method(User, 'aggregate', async pipeline => {
-        assert.deepEqual(pipeline[0].$match.role.$in, ['student', 'teacher']);
-        assert.deepEqual(pipeline[1].$project, { role: 1 });
+        assert.deepEqual(pipeline[0].$match.role.$in, ['guest', 'student', 'teacher']);
+        assert.deepEqual(pipeline[1].$project, { role: 1, studentSince: 1 });
         const lookups = pipeline.filter(stage => stage.$lookup).map(stage => stage.$lookup);
-        assert.equal(lookups.length, 2);
-        assert.ok(JSON.stringify(lookups).includes('pending')); assert.ok(JSON.stringify(lookups).includes('confirmed'));
-        assert.ok(lookups.every(item => item.pipeline.at(-1).$limit === 1));
+        assert.equal(lookups.length, 1);
+        assert.equal(lookups[0].from, 'checkouts');
+        assert.equal(lookups[0].pipeline[0].$match.status, 'paid');
+        assert.equal(lookups[0].pipeline[1].$limit, 1);
         assert.equal(pipeline.some(stage => stage.$unwind), false);
-        assert.equal(pipeline.at(-1).$group.students.$sum.$cond[0].$and[0].$eq[1], 'student');
+        assert.deepEqual(pipeline.at(-1).$group.students.$sum.$cond[0].$and[0].$in[1], ['guest', 'student']);
         return [{ students: 3, teachers: 2 }];
     });
     const request = await serve(t); const data = await (await request('?year=2026')).json();

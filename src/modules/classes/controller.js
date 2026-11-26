@@ -100,7 +100,7 @@ exports.getClassById = async (req, res, next) => {
             return res.status(404).json({ message: 'Không tìm thấy lớp học!' });
         }
 
-        if (req.user.role === 'student') {
+        if (require('../users/roles.js').isCustomer(req.user.role)) {
             const cls = foundClass.toObject ? foundClass.toObject() : foundClass;
             return res.json({ _id: cls._id, name: cls.name, mode: cls.mode, course: cls.course,
                 teacher: cls.teacher ? { _id: cls.teacher._id, name: cls.teacher.name } : null,
@@ -181,7 +181,7 @@ exports.addStudentToClass = async (req, res, next) => {
 
         // Kiểm tra học viên có tồn tại không
         const student = await User.findById(studentId);
-        if (!student || student.role !== 'student') {
+        if (!student || !require('../users/roles.js').isCustomer(student.role)) {
             return res.status(400).json({ message: 'Vui lòng chọn tài khoản học viên hợp lệ.' });
         }
 

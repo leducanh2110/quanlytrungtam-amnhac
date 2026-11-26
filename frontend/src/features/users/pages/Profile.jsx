@@ -65,7 +65,7 @@ export default function Profile() {
           <div className="min-w-0">
             <h2 className="text-lg font-semibold text-gray-900 break-words">{user?.name}</h2>
             <p className="text-sm text-gray-500 break-all">{user?.email}</p>
-            <p className="text-xs text-gray-400 capitalize mt-0.5">{user?.role}</p>
+            <p className="text-xs text-gray-400 mt-0.5">{{ guest: 'Khách', student: 'Học viên', teacher: 'Giảng viên', admin: 'Admin' }[user?.role] || ''}</p>
           </div>
         </div>
         <label className={`inline-block mb-6 rounded-md border border-border px-3 py-2 text-xs text-primary cursor-pointer focus-within:outline-2 focus-within:outline-primary ${uploading ? 'opacity-50' : ''}`}>
@@ -76,7 +76,7 @@ export default function Profile() {
           <h3 className="font-semibold">Thông tin cá nhân</h3>
           <Input label="Tên" error={info.formState.errors.name?.message} maxLength={50} {...info.register('name', { required: 'Vui lòng nhập tên.', validate: value => value.trim().length >= 2 || 'Tên phải có ít nhất 2 ký tự.' })} />
           <Input label="Số điện thoại" type="tel" error={info.formState.errors.phoneNumber?.message} {...info.register('phoneNumber', { validate: value => !value || /^(0|\+84)[0-9]{9,10}$/.test(value.trim()) || 'Số điện thoại không hợp lệ.' })} />
-          <div className="grid sm:grid-cols-2 gap-4"><Input label="Email" readOnly value={user?.email || ''} className="bg-gray-100 text-gray-500" /><Input label="Vai trò" readOnly value={user?.role || ''} className="bg-gray-100 text-gray-500" /></div>
+          <div className="grid sm:grid-cols-2 gap-4"><Input label="Email" readOnly value={user?.email || ''} className="bg-gray-100 text-gray-500" /><Input label="Vai trò" readOnly value={{ guest: 'Khách', student: 'Học viên', teacher: 'Giảng viên', admin: 'Admin' }[user?.role] || ''} className="bg-gray-100 text-gray-500" /></div>
           <Button type="submit" loading={saving} disabled={uploading}>Lưu thay đổi</Button>
         </form>
       </Card>

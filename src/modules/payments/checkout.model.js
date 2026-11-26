@@ -77,6 +77,7 @@ schema.index({ enrollment: 1 }, { name: 'course_enrollment_unique', unique: true
     partialFilterExpression: { enrollment: { $type: 'objectId' } } });
 schema.index({ cartKey: 1 }, { unique: true, partialFilterExpression: { cartKey: { $type: 'string' } } });
 schema.index({ enrollments: 1 });
+schema.index({ student: 1, status: 1, kind: 1 });
 schema.index({ tuition: 1 }, { unique: true, partialFilterExpression: { tuition: { $type: 'objectId' } } });
 schema.index({ guestTokenHash: 1 }, { unique: true, partialFilterExpression: { guestTokenHash: { $type: 'string' } } });
 schema.index({ transactionId: 1 }, { unique: true, partialFilterExpression: { transactionId: { $type: 'string' } } });

@@ -27,6 +27,7 @@ beforeEach(() => {
     mock.method(require('nodemailer'), 'createTransport', () => assert.fail('No SMTP or fallback in Brevo flows'));
     mock.method(console, 'error', (...args) => logs.push(args));
 });
+beforeEach(() => mock.method(User, 'updateOne', async () => ({})));
 afterEach(() => { mock.restoreAll(); process.env = { ...original }; });
 
 test('payment email readiness uses Brevo credentials and never requires SMTP', () => {

@@ -9,13 +9,13 @@ import Brand from './Brand.jsx';
 import PageTransition from './PageTransition.jsx';
 
 export default function PublicShell() {
-  const { isAuthenticated, isStudent, hasEnrollment } = useAuth();
+  const { isAuthenticated, isCustomer, hasEnrollment } = useAuth();
   const { items } = useCart();
   const { pathname } = useLocation();
   const [mobile, setMobile] = useState(false);
   useEffect(() => { window.scrollTo({ top: 0 }); }, [pathname]);
   const links = [{ to: '/', text: 'Trang chủ' }, { to: '/courses', text: 'Khóa học' }, { to: '/activate', text: 'Kích hoạt khóa học' }, { to: '/tabs', text: 'Tab & bản nhạc' }, { to: '/about', text: 'About us' }];
-  const accountHome = isStudent && !hasEnrollment ? '/student/orders' : '/dashboard';
+  const accountHome = isCustomer && !hasEnrollment ? '/student/orders' : '/dashboard';
   return <div className="min-h-screen flex flex-col">
     <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 bg-white p-3 rounded-lg">Đến nội dung chính</a>
     <header className="sticky top-0 z-40 bg-background border-b border-border">

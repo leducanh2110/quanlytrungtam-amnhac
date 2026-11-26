@@ -17,7 +17,7 @@ const query = result => ({ sort() { return this; }, limit() { return this; }, th
 afterEach(() => mock.restoreAll());
 async function serve(t) {
     mock.method(jwt, 'verify', role => ({ id: ids[role] }));
-    mock.method(User, 'findById', id => ({ select: async () => ({ _id: id, role: Object.keys(ids).find(role => ids[role] === id), name: 'Server name', email: 'account@example.com' }) }));
+    mock.method(User, 'findById', id => ({ select: async () => ({ _id: id, studentSince: new Date(0), role: Object.keys(ids).find(role => ids[role] === id), name: 'Server name', email: 'account@example.com' }) }));
     const app = express(); app.use(express.json()); app.use('/api/chat', require('../src/modules/chat/routes.js')); app.use(errorHandler);
     const server = await new Promise(resolve => { const listener = app.listen(0, '127.0.0.1', () => resolve(listener)); });
     t.after(() => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); }));
@@ -88,11 +88,11 @@ test('plain text and multiline messages are saved once when the client retries',
     }
     assert.equal(saved.senderName, 'Server name');
 });
-test('admin inbox enforces its role, validates groups, and derives categories from database roles and enrollments', async t => {
+test('admin inbox enforces its role, validates groups, and derives categories from database roles and paid courses', async t => {
     const aggregate = mock.method(Conversation, 'aggregate', async pipeline => {
         const stages = pipeline.filter(stage => stage.$lookup).map(stage => stage.$lookup);
-        assert.ok(stages.some(stage => stage.from === 'enrollments'));
-        assert.ok(stages.some(stage => stage.from === 'classes'));
+        assert.ok(stages.some(stage => stage.from === 'checkouts'));
+        assert.ok(!stages.some(stage => stage.from === 'classes' || stage.from === 'enrollments'));
         const grouping = pipeline.find(stage => stage.$set?.group).$set.group.$switch;
         assert.equal(grouping.branches[0].then, 'teachers'); assert.equal(grouping.branches[1].then, 'students'); assert.equal(grouping.default, 'guests');
         const facet = pipeline.at(-1).$facet;

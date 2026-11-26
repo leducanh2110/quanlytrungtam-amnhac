@@ -13,7 +13,7 @@ const query = value => ({ select() { return this; }, sort() { return this; }, sk
 async function serve(t) {
     process.env.NODE_ENV = 'production';
     mock.method(jwt, 'verify', value => ({ id: value }));
-    mock.method(User, 'findById', role => ({ select: async () => ({ _id: '1'.repeat(24), role }) }));
+    mock.method(User, 'findById', role => ({ select: async () => ({ _id: '1'.repeat(24), role, studentSince: new Date(0) }) }));
     const app = express(); app.use(express.json());
     app.use('/api/payment-operations', require('../src/modules/payments/operations.routes.js'));
     app.use('/api/online', require('../src/modules/enrollments/online.routes.js'));

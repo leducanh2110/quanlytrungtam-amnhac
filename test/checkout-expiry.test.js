@@ -29,7 +29,7 @@ test('the compatibility renewal endpoint enforces ownership and cannot revive a 
         Object.assign(order, update.$set); return q(order);
     });
     mock.method(require('jsonwebtoken'), 'verify', token => ({ id: token }));
-    mock.method(User, 'findById', id => q({ _id: id, role: 'student' }));
+    mock.method(User, 'findById', id => q({ _id: id, role: 'student', studentSince: new Date(0) }));
     const app = express(); app.use(express.json()); app.use('/api/checkouts', require('../src/modules/payments/checkout.routes.js')); app.use(require('../src/middlewares/errorHandler.js').errorHandler);
     const server = await new Promise(resolve => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
     t.after(() => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); }));

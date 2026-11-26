@@ -42,7 +42,7 @@ test('shared menu matches the self-paced, live, mixed and guest requirements exa
 
 async function serve(t, classes, enrollments, getBills = () => []) {
     mock.method(jwt, 'verify', role => ({ id: role }));
-    mock.method(User, 'findById', role => ({ select: async () => ({ _id: ids.student, role }) }));
+    mock.method(User, 'findById', role => ({ select: async () => ({ _id: ids.student, role, studentSince: new Date(0) }) }));
     mock.method(Class, 'find', filter => { assert.deepEqual(filter, { students: ids.student }); return query(classes); });
     mock.method(Enrollment, 'find', filter => {
         assert.equal(filter.student, ids.student); assert.ok(!filter.enrollmentType.$in.includes('online_self_paced'));

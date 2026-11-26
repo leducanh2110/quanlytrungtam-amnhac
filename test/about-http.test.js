@@ -24,7 +24,7 @@ async function serve(t) {
     mock.method(fs, 'writeFile', async (file, bytes) => { assert.equal(path.dirname(file), images.directory); state.files.set(file, Buffer.from(bytes)); });
     mock.method(fs, 'unlink', async file => { if (!state.files.delete(file)) throw Object.assign(new Error('missing'), { code: 'ENOENT' }); });
     mock.method(jwt, 'verify', token => ({ id: token }));
-    mock.method(User, 'findById', role => ({ select: async () => ({ _id: role, role }) }));
+    mock.method(User, 'findById', role => ({ select: async () => ({ _id: role, role, studentSince: new Date(0) }) }));
     mock.method(User, 'findOne', filter => query(state.accounts.find(item => String(item._id) === String(filter._id) && item.role === filter.role) || null));
     mock.method(User, 'find', filter => { assert.equal(filter.role, 'teacher'); return query(state.accounts.filter(item => item.role === 'teacher')); });
     mock.method(Settings, 'findById', async () => state.settings);

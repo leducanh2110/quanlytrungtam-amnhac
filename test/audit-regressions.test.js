@@ -39,7 +39,7 @@ test('F04: database failure replacing a material retains the old file', async t 
 });
 for (const [module, action] of [['authController', 'changePassword'], ['userController', 'changePassword'], ['userController', 'updateUserByAdmin']]) {
     test(`F02: ${module}.${action} revokes old sessions and reset credentials`, async () => {
-        const account = { _id: id, role: 'student', authVersion: 3, password: 'fixture', resetTokenHash: 'fixture', resetExpiresAt: new Date(), resetSentAt: new Date(), save: async () => {} };
+        const account = { _id: id, role: 'student', studentSince: new Date(0), authVersion: 3, password: 'fixture', resetTokenHash: 'fixture', resetExpiresAt: new Date(), resetSentAt: new Date(), save: async () => {} };
         mock.method(User, 'findById', () => query(account)); mock.method(User, 'findOne', () => query(null));
         mock.method(require('bcryptjs'), 'compare', async () => true);
         const res = response();

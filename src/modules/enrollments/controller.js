@@ -47,7 +47,7 @@ exports.requestEnrollment = async (req, res, next) => {
     try {
         const { courseId, type, classId, teacherId, preferredTime } = req.body;
         const studentId = req.user.id;
-        if (req.user.role !== 'student') {
+        if (!require('../users/roles.js').isCustomer(req.user.role)) {
             return res.status(403).json({ message: 'Chỉ học viên được đăng ký khóa học.' });
         }
         if (!['online', 'offline_class', 'offline_1v1'].includes(type)) {

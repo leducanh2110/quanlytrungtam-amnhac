@@ -27,7 +27,7 @@ async function setup(t) {
         assert.equal(filter.enrollmentType, 'online_self_paced'); assert.equal(filter.status, 'confirmed'); assert.deepEqual(filter.activatedAt, { $ne: null });
         return query(authorized && filter.student === ids.student && String(filter.course) === ids.course ? enrollment : null);
     });
-    mock.method(User, 'findById', id => query(Object.entries(ids).filter(([role]) => ['admin', 'student', 'teacher', 'other'].includes(role)).map(([role, value]) => ({ _id: value, role: role === 'other' ? 'student' : role, authVersion: version, name: role })).find(user => user._id === String(id))));
+    mock.method(User, 'findById', id => query(Object.entries(ids).filter(([role]) => ['admin', 'student', 'teacher', 'other'].includes(role)).map(([role, value]) => ({ _id: value, role: role === 'other' ? 'student' : role, studentSince: new Date(0), authVersion: version, name: role })).find(user => user._id === String(id))));
     const app = express(); app.use(express.json()); app.use('/api/lectures', require('../src/modules/lectures/routes.js')); app.use(errorHandler);
     const server = await new Promise(resolve => { const instance = app.listen(0, '127.0.0.1', () => resolve(instance)); });
     t.after(() => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); }));

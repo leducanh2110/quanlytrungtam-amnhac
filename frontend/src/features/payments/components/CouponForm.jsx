@@ -9,13 +9,13 @@ export default function CouponForm({ courseId, items, onChange, onBusyChange, di
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [applied, setApplied] = useState('');
-  const { isAuthenticated, isStudent } = useAuth();
+  const { isAuthenticated, isCustomer } = useAuth();
   const navigate = useNavigate();
   const active = useRef(true);
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
   const apply = async () => {
     if (!isAuthenticated) return navigate('/login', { state: { from: returnTo } });
-    if (!isStudent) return setError('Vui lòng dùng tài khoản học viên.');
+    if (!isCustomer) return setError('Vui lòng dùng tài khoản mua khóa học.');
     setBusy(true); onBusyChange?.(true); setError(''); onChange(null); setApplied('');
     try {
       const { data } = await couponService.validate({ code: code.trim(), ...(items ? { items } : { courseId }) });

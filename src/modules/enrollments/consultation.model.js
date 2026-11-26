@@ -6,7 +6,7 @@ const schema = new mongoose.Schema({
     status: { type: String, enum: ['new', 'advising', 'assigned'], default: 'new' },
     messages: [{
         sender: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
-        role: { type: String, enum: ['student', 'admin'], required: true },
+        role: { type: String, enum: ['guest', 'student', 'admin'], required: true },
         text: { type: String, required: true, maxlength: 2000 },
         sentAt: { type: Date, default: Date.now },
     }],

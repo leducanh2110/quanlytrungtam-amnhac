@@ -35,7 +35,7 @@ const protect = async (req, res, next) => {
         // Lưu thông tin user vào request
         req.user = {
             id: user._id.toString(),
-            role: user.role,
+            role: await require('../users/roles.js').resolve(user),
             name: user.name,
             email: user.email,
         };
@@ -78,4 +78,8 @@ const studentOnly = (req, res, next) => {
     if (req.user?.role === 'student') return next();
     res.status(403).json({ message: 'Chỉ học viên được sử dụng chức năng này.' });
 };
-module.exports = { protect, adminOnly, teacherOrAdmin, studentOnly };
+const customerOnly = (req, res, next) => {
+    if (require('../users/roles.js').isCustomer(req.user?.role)) return next();
+    res.status(403).json({ message: 'Chức năng này dành cho tài khoản mua khóa học.' });
+};
+module.exports = { protect, adminOnly, teacherOrAdmin, studentOnly, customerOnly };

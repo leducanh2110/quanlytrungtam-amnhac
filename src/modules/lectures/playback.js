@@ -22,7 +22,7 @@ async function protect(req, res, next) {
         if (decoded.courseId !== req.params.courseId || decoded.lessonId !== req.params.lessonId) throw new Error('Wrong video');
         const user = await User.findById(decoded.id).select('-password');
         if (!user || (decoded.version || 0) !== (user.authVersion || 0) || (user.emailVerificationRequired && !user.emailVerifiedAt)) throw new Error('Revoked');
-        req.user = { id: String(user._id), role: user.role };
+        req.user = { id: String(user._id), role: await require('../users/roles.js').resolve(user) };
         next();
     } catch { res.status(401).json({ message: 'Phiên xem video đã hết hạn. Hãy mở lại bài giảng.' }); }
 }

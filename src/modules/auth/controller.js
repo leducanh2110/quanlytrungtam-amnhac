@@ -17,8 +17,8 @@ exports.register = async (req, res, next) => {
             return res.status(400).json({ message: 'Email đã được sử dụng!' });
         }
 
-        // Tài khoản công khai luôn là học viên; admin cấp quyền giảng viên.
-        const safeRole = 'student';
+        // Tài khoản mới là Khách; thanh toán khóa học/học phí mới cấp vai trò Học viên.
+        const safeRole = 'guest';
 
         const newUser = new User({
             name,
@@ -63,15 +63,14 @@ exports.login = async (req, res, next) => {
         // Tìm user (chọn luôn password để so sánh)
         const user = await User.findOne({ email }).select('+password');
         if (!user) {
-            // Trả message chung, không tiết lộ email có tồn tại hay không
-            return res.status(401).json({ message: 'Email hoặc mật khẩu không đúng!' });
+            return res.status(401).json({ code: 'ACCOUNT_NOT_FOUND', message: 'Tài khoản không tồn tại.' });
         }
 
         // Kiểm tra mật khẩu
         const passwordCheck = await require('./passwords.js').verify(password, user.password);
         const isMatch = passwordCheck.valid;
         if (!isMatch) {
-            return res.status(401).json({ message: 'Email hoặc mật khẩu không đúng!' });
+            return res.status(401).json({ code: 'INVALID_PASSWORD', message: 'Mật khẩu không đúng.' });
         }
 
         if (user.emailVerificationRequired && !user.emailVerifiedAt) {
@@ -79,9 +78,10 @@ exports.login = async (req, res, next) => {
         }
 
         if (passwordCheck.legacy) { require('./passwords.js').apply(user, password); await user.save(); }
+        const role = await require('../users/roles.js').resolve(user);
         // Tạo token với thời hạn
         const token = jwt.sign(
-            { id: user._id, role: user.role, version: user.authVersion || 0 },
+            { id: user._id, role, version: user.authVersion || 0 },
             process.env.JWT_SECRET,
             { expiresIn: process.env.JWT_EXPIRES_IN || '1d' }
         );
@@ -93,7 +93,7 @@ exports.login = async (req, res, next) => {
                 id: user._id,
                 name: user.name,
                 email: user.email,
-                role: user.role,
+                role,
                 avatar: user.avatar,
                 phoneNumber: user.phoneNumber || '',
             },

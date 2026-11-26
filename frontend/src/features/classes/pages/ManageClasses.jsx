@@ -39,7 +39,7 @@ export default function ManageClasses() {
     return { data: { courses: course.data.courses || course.data, teachers: teacher.data.users || [] } };
   }, []);
   const options = useRemoteData(`class-options:${optionRetry}`, fetchOptions, modalOpen);
-  const fetchStudents = useCallback(config => userService.options('student', config), []);
+  const fetchStudents = useCallback(config => userService.customers(config), []);
   const studentOptions = useRemoteData(`class-students:${optionRetry}`, fetchStudents, studentModalOpen);
   const courses = options.data?.courses || [], teachers = options.data?.teachers || [], allStudents = studentOptions.data?.users || [];
   useEffect(() => { const timer = setTimeout(() => { setQuery(search.trim()); setPage(1); }, 300); return () => clearTimeout(timer); }, [search]);

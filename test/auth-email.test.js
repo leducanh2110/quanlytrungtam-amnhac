@@ -12,7 +12,7 @@ const { errorHandler } = require('../src/middlewares/errorHandler.js');
 const response = () => ({ code: 200, status(code) { this.code = code; return this; }, json(data) { this.data = data; return this; } });
 const next = error => { throw error; };
 const token = 'a'.repeat(64);
-const user = { _id: '0123456789abcdef01234567', email: 'student@example.com', role: 'student', name: 'Student', emailVerificationRequired: true, authVersion: 0 };
+const user = { _id: '0123456789abcdef01234567', email: 'student@example.com', role: 'student', studentSince: new Date(0), name: 'Student', emailVerificationRequired: true, authVersion: 0 };
 afterEach(() => mock.restoreAll());
 function config(t) {
     for (const [key, value] of Object.entries({ SMTP_HOST: 'smtp.example', SMTP_FROM: 'center@example.com', APP_URL: 'https://guitar.example' })) {

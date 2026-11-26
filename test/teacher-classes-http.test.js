@@ -5,7 +5,7 @@ const User = require('../src/modules/users/model.js');
 const Class = require('../src/modules/classes/model.js');
 
 const teacher = 'a'.repeat(24), otherTeacher = 'b'.repeat(24), student = 'c'.repeat(24), classId = 'd'.repeat(24);
-const accounts = { teacher: { _id: teacher, role: 'teacher' }, other: { _id: otherTeacher, role: 'teacher' }, student: { _id: student, role: 'student' } };
+const accounts = { teacher: { _id: teacher, role: 'teacher' }, other: { _id: otherTeacher, role: 'teacher' }, student: { _id: student, role: 'student', studentSince: new Date(0) } };
 const query = value => ({ select() { return this; }, populate() { return this; }, sort() { return this; }, then(a, b) { return Promise.resolve(value).then(a, b); } });
 let server;
 beforeEach(async () => {

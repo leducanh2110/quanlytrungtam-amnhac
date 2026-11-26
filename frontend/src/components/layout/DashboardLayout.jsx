@@ -17,7 +17,7 @@ import { studentNavigation } from '../../features/auth/studentNavigation.js';
 
 export default function DashboardLayout() {
   const auth = useAuth();
-  const { user, logout, isAdmin, isTeacher, hasLiveLearning } = auth;
+  const { user, logout, isAdmin, isTeacher, isGuest, hasLiveLearning } = auth;
   const location = useLocation();
   const navigate = useNavigate();
   const [collapsed, setCollapsed] = useState(false);
@@ -173,7 +173,7 @@ export default function DashboardLayout() {
           <div className="flex items-center gap-3">
             <div className="text-right hidden sm:block">
               <p className="text-sm font-medium text-gray-900">{user?.name}</p>
-              <p className="text-xs text-gray-500 capitalize">{isAdmin ? 'Quản trị viên' : isTeacher ? 'Giảng viên' : 'Học viên'}</p>
+              <p className="text-xs text-gray-500 capitalize">{isAdmin ? 'Admin' : isTeacher ? 'Giảng viên' : isGuest ? 'Khách' : 'Học viên'}</p>
             </div>
             <AccountMenu key={location.pathname} />
           </div>

@@ -99,8 +99,8 @@ export default function AppRoutes() {
         <Route path="/student/materials" element={<ProtectedRoute roles={['student']}><LearningRoute><MaterialLibrary /></LearningRoute></ProtectedRoute>} />
         <Route path="/student/online" element={<ProtectedRoute roles={['student']}><LegacyOnlineRedirect /></ProtectedRoute>} />
         <Route path="/student/lectures" element={<ProtectedRoute roles={['student']}><LearningRoute feature="selfPaced"><SelfStudyLectures /></LearningRoute></ProtectedRoute>} />
-        <Route path="/student/orders" element={<ProtectedRoute roles={['student']}><OrderHistory /></ProtectedRoute>} />
-        <Route path="/student/tuition" element={<ProtectedRoute roles={['student']}><LearningRoute feature="tuition"><MonthlyFees /></LearningRoute></ProtectedRoute>} />
+        <Route path="/student/orders" element={<ProtectedRoute roles={['guest', 'student']}><OrderHistory /></ProtectedRoute>} />
+        <Route path="/student/tuition" element={<ProtectedRoute roles={['guest', 'student']}><LearningRoute feature="tuition"><MonthlyFees /></LearningRoute></ProtectedRoute>} />
         <Route path="/consultations" element={<Messages />} />
         <Route path="/course-consultations" element={<LegacyConsultationRedirect />} />
     

@@ -24,7 +24,7 @@ function query(data, callbacks = {}) {
 
 async function serve(t) {
     mock.method(jwt, 'verify', token => ({ id: token }));
-    mock.method(User, 'findById', id => ({ select: async () => ({ _id: id, role: id, name: id }) }));
+    mock.method(User, 'findById', id => ({ select: async () => ({ _id: id, role: id, name: id, studentSince: new Date(0) }) }));
     const app = express();
     app.use(express.json());
     app.use('/api/categories', require('../src/modules/courses/category.routes.js'));

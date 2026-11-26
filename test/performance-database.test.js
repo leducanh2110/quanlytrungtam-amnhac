@@ -23,7 +23,7 @@ before(async () => {
     for (const model of [Course, Material, User, Class, Enrollment]) await model.createIndexes();
     [teacher, ...students] = await User.insertMany([
         { name: 'Đặng Hà', email: 'teacher@example.test', password: 'fixture-not-for-login', role: 'teacher' },
-        ...Array.from({ length: 6 }, (_, i) => ({ name: `Student ${i}`, email: `student-${i}@example.test`, password: 'fixture-not-for-login', role: 'student' })),
+        ...Array.from({ length: 6 }, (_, i) => ({ name: `Student ${i}`, email: `student-${i}@example.test`, password: 'fixture-not-for-login', role: 'student', studentSince: new Date(0) })),
     ]);
     courses = await Course.insertMany(Array.from({ length: 37 }, (_, i) => ({ title: i === 0 ? 'Guitar đệm hát' : `Piano ${i}`,
         slug: `isolated-perf-course-${i}`, price: i + 1, teacherId: teacher._id, onlineFormats: ['self_paced'] })));

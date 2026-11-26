@@ -1,7 +1,7 @@
 const router = require('express').Router();
 const { body, query } = require('express-validator');
 const { rateLimit } = require('express-rate-limit');
-const { protect, adminOnly, studentOnly } = require('../auth/middleware.js');
+const { protect, adminOnly, customerOnly } = require('../auth/middleware.js');
 const { handleValidation, mongoIdParam } = require('../../middlewares/validator.js');
 const controller = require('./controller.js');
 const period = /^20\d{2}-(0[1-9]|1[0-2])$/;
@@ -14,7 +14,7 @@ const filters = [
 ];
 const limit = rateLimit({ windowMs: 60000, limit: 30, standardHeaders: true, legacyHeaders: false });
 router.use(protect);
-router.get('/mine', studentOnly, filters, handleValidation, controller.list);
+router.get('/mine', customerOnly, filters, handleValidation, controller.list);
 router.get('/', adminOnly, filters, handleValidation, controller.list);
 router.post('/', adminOnly, limit,
     body('title').isString().bail().trim().isLength({ min: 2, max: 200 }),
@@ -27,7 +27,7 @@ router.post('/', adminOnly, limit,
         return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
     }).withMessage('Ngày hết hạn không hợp lệ.'),
     handleValidation, controller.create);
-router.post('/:id/checkout', studentOnly, limit, mongoIdParam(), handleValidation, controller.checkout);
-router.get('/:id/checkout', studentOnly, mongoIdParam(), handleValidation, controller.getCheckout);
-router.get('/:id', studentOnly, mongoIdParam(), handleValidation, controller.one);
+router.post('/:id/checkout', customerOnly, limit, mongoIdParam(), handleValidation, controller.checkout);
+router.get('/:id/checkout', customerOnly, mongoIdParam(), handleValidation, controller.getCheckout);
+router.get('/:id', customerOnly, mongoIdParam(), handleValidation, controller.one);
 module.exports = router;

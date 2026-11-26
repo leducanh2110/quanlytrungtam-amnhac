@@ -29,6 +29,7 @@ beforeEach(() => { require('./helpers/payment-journal.cjs').install(mock); mock.
     if (order.amount === 0) { order.status = 'paid'; order.paidAt = new Date(); }
     return order;
 }); });
+beforeEach(() => mock.method(User, 'updateOne', async () => ({})));
 afterEach(() => mock.restoreAll());
 
 test('percentage and fixed coupons respect caps, eligible courses and a zero price floor', async () => {
@@ -85,7 +86,7 @@ test('single checkout ignores a forged amount, snapshots the coupon and treats a
     mock.method(Checkout, 'create', async data => { created = data; return { status: 'pending', ...data }; });
     const fulfilled = mock.method(payments, 'fulfill', async () => {});
     const res = response();
-    await online.checkout({ user: { id: buyer }, params: { id: enrollmentId }, body: { couponCode: 'GUITAR20', amount: 1 } }, res, next);
+    await online.checkout({ user: { id: buyer, role: 'student' }, params: { id: enrollmentId }, body: { couponCode: 'GUITAR20', amount: 1 } }, res, next);
     assert.equal(created.originalAmount, 100000); assert.equal(created.discountAmount, 100000);
     assert.equal(res.data.amount, 0); assert.equal(res.data.status, 'paid'); assert.equal(res.data.qrUrl, null);
     assert.equal(fulfilled.mock.callCount(), 1);
@@ -102,7 +103,7 @@ test('failed checkout persistence cannot reserve a coupon or claim enrollments',
     const unclaim = mock.method(claims, 'release', async () => {});
     mock.method(payments, 'paymentConfig', () => ({ bank: 'Test', accountNumber: '123' }));
     mock.method(Checkout, 'create', async () => { throw new Error('write failed'); });
-    await assert.rejects(online.checkout({ user: { id: buyer }, params: { id: enrollmentId }, body: { couponCode: 'GUITAR20' } }, response(), next), /write failed/);
+    await assert.rejects(online.checkout({ user: { id: buyer, role: 'student' }, params: { id: enrollmentId }, body: { couponCode: 'GUITAR20' } }, response(), next), /write failed/);
     assert.equal(release.mock.callCount(), 0); assert.equal(unclaim.mock.callCount(), 0);
 });
 
@@ -117,7 +118,7 @@ test('cart checkout deduplicates courses, totals server prices, reuses its order
     });
     mock.method(claims, 'claim', async ids => ids.length === 2);
     mock.method(payments, 'paymentConfig', () => ({ bank: 'Test', accountNumber: '123' }));
-    const req = { user: { id: buyer }, body: { items: [{ courseId, format: 'self_paced' }, { courseId: courses[1]._id, format: 'self_paced' }, { courseId, format: 'self_paced' }], amount: 1 } };
+    const req = { user: { id: buyer, role: 'student' }, body: { items: [{ courseId, format: 'self_paced' }, { courseId: courses[1]._id, format: 'self_paced' }, { courseId, format: 'self_paced' }], amount: 1 } };
     for (let repeat = 0; repeat < 2; repeat++) {
         const res = response(); await cart.checkout(req, res, next);
         assert.equal(res.data.amount, 300000); assert.equal(res.data.enrollments.length, 2);
@@ -132,7 +133,7 @@ test('cart preparation conflicts never publish a QR or delete the preparation re
     mock.method(preparation, 'prepare', async () => { throw Object.assign(new Error('Already reserved'), { status: 409 }); });
     const removed = mock.method(Checkout, 'deleteOne', async () => { throw new Error('Never delete'); });
     const release = mock.method(claims, 'release', async () => {});
-    await assert.rejects(cart.checkout({ user: { id: buyer }, body: { items: [{ courseId, format: 'self_paced' }] } }, response(), next), error => error.status === 409);
+    await assert.rejects(cart.checkout({ user: { id: buyer, role: 'student' }, body: { items: [{ courseId, format: 'self_paced' }] } }, response(), next), error => error.status === 409);
     assert.equal(release.mock.callCount(), 0); assert.equal(removed.mock.callCount(), 0);
 });
 
@@ -149,7 +150,7 @@ test('paid cart fulfillment grants each enrollment without marking it activated'
 
 test('progress rejects another buyers enrollment and an unactivated course', async () => {
     const lookup = mock.method(Enrollment, 'findOne', async filter => { assert.equal(filter.student, buyer); return null; });
-    const req = { user: { id: buyer }, params: { enrollmentId }, body: { lessonId } };
+    const req = { user: { id: buyer, role: 'student' }, params: { enrollmentId }, body: { lessonId } };
     let res = response(); await progress.markComplete(req, res, next); assert.equal(res.code, 404);
     lookup.mock.restore();
     mock.method(Enrollment, 'findOne', async () => ({ _id: enrollmentId, status: 'confirmed' }));
@@ -165,7 +166,7 @@ test('progress completion is idempotent, can be undone and rejects foreign lesso
         if (update.$pull) { doc.completedLessons = []; doc.completions = []; }
     });
     mock.method(Progress, 'findOneAndUpdate', async (filter, update) => Object.assign(doc, update.$set));
-    const req = { user: { id: buyer }, params: { enrollmentId }, body: { lessonId } };
+    const req = { user: { id: buyer, role: 'student' }, params: { enrollmentId }, body: { lessonId } };
     for (let repeat = 0; repeat < 2; repeat++) {
         const res = response(); await progress.markComplete(req, res, next);
         assert.equal(res.data.percentage, 100); assert.equal(res.data.completedCount, 1);
@@ -185,17 +186,17 @@ test('progress excludes removed lessons and weekly counts start Monday in Vietna
     mock.method(Progress, 'findOneAndUpdate', async () => ({ completedLessons: [lessonId, second, 'deleted'], completions: [
         { lessonId, completedAt: new Date('2026-11-15T16:59:59Z') }, { lessonId: second, completedAt: new Date('2026-11-15T17:00:00Z') },
     ] }));
-    const res = response(); await progress.getProgress({ user: { id: buyer }, params: { enrollmentId } }, res, next);
+    const res = response(); await progress.getProgress({ user: { id: buyer, role: 'student' }, params: { enrollmentId } }, res, next);
     assert.equal(res.data.percentage, 100); assert.equal(res.data.completedCount, 2); assert.equal(res.data.completedThisWeek, 1);
 });
 
 test('profile updates whitelist personal fields and never expose a password', async () => {
     mock.method(User, 'findByIdAndUpdate', async (userId, update) => {
         assert.equal(userId, buyer); assert.deepEqual(update, { $set: { name: 'Student', phoneNumber: '0901234567' } });
-        return { _id: buyer, name: 'Student', email: 'student@example.com', role: 'student', password: 'secret', phoneNumber: '0901234567' };
+        return { _id: buyer, name: 'Student', email: 'student@example.com', role: 'student', studentSince: new Date(0), password: 'secret', phoneNumber: '0901234567' };
     });
     const res = response();
-    await profile.update({ user: { id: buyer }, body: { name: 'Student', phoneNumber: '0901234567', email: 'forged@example.com', role: 'admin', password: 'forged' } }, res, next);
+    await profile.update({ user: { id: buyer, role: 'student' }, body: { name: 'Student', phoneNumber: '0901234567', email: 'forged@example.com', role: 'admin', password: 'forged' } }, res, next);
     assert.equal(res.data.role, 'student'); assert.equal(res.data.password, undefined); assert.equal(res.data.id, buyer);
 });
 
@@ -209,7 +210,7 @@ test('order history filters only the authenticated buyer, uses inclusive Vietnam
     });
     const rows = query([order]); rows.skip = value => { assert.equal(value, 20); return rows; };
     mock.method(Checkout, 'find', () => rows);
-    const res = response(); await orders.my({ user: { id: buyer }, query: { page: '2', limit: '20', status: 'paid', from: '2026-11-15', to: '2026-11-15' } }, res, next);
+    const res = response(); await orders.my({ user: { id: buyer, role: 'student' }, query: { page: '2', limit: '20', status: 'paid', from: '2026-11-15', to: '2026-11-15' } }, res, next);
     assert.equal(res.data.totalPages, 2); assert.equal(res.data.orders[0].items[0].title, 'Purchased title');
     assert.equal(res.data.orders[0].digitalDelivery, undefined); assert.equal(res.data.orders[0].guestTokenHash, undefined);
 });
@@ -245,7 +246,7 @@ test('resuming a prepared cart delegates publication and preserves its discounte
         assert.equal(String(update.$push.usedBy.checkout), String(order._id)); return discount;
     });
     mock.method(claims, 'claim', async () => true);
-    const req = { user: { id: buyer }, body: { items: [{ courseId, format: 'self_paced' }, { courseId: secondCourse, format: 'self_paced' }], couponCode: discount.code } };
+    const req = { user: { id: buyer, role: 'student' }, body: { items: [{ courseId, format: 'self_paced' }, { courseId: secondCourse, format: 'self_paced' }], couponCode: discount.code } };
     for (let repeat = 0; repeat < 2; repeat++) {
         const res = response(); await cart.checkout(req, res, next); assert.equal(res.data.amount, 240000); assert.equal(res.data.discountAmount, 60000);
     }

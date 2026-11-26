@@ -23,7 +23,7 @@ function response() {
 test('authentication exposes a string id for ownership comparisons', async () => {
     const id = new mongoose.Types.ObjectId();
     mock.method(jwt, 'verify', () => ({ id }));
-    mock.method(User, 'findById', () => ({ select: async () => ({ _id: id, role: 'student' }) }));
+    mock.method(User, 'findById', () => ({ select: async () => ({ _id: id, role: 'student', studentSince: new Date(0) }) }));
     const req = { headers: { authorization: 'Bearer test' } };
     let passed = false;
     await protect(req, response(), () => { passed = true; });
@@ -40,7 +40,7 @@ test('public registration cannot create a teacher', async () => {
     await auth.register({ body: { name: 'Student', email: 'a@example.com', password: 'secret123', role: 'teacher' } }, res,
         error => { throw error; });
     assert.equal(res.code, 201);
-    assert.equal(savedRole, 'student');
+    assert.equal(savedRole, 'guest');
 });
 
 test('legacy subscribe cannot bypass enrollment approval', () => {
@@ -51,7 +51,7 @@ test('legacy subscribe cannot bypass enrollment approval', () => {
 
 test('invalid enrollment type is rejected before querying the database', async () => {
     const res = response();
-    await enrollment.requestEnrollment({ user: { id: 'student', role: 'student' }, body: { type: 'invalid' } }, res);
+    await enrollment.requestEnrollment({ user: { id: 'student', role: 'student', studentSince: new Date(0) }, body: { type: 'invalid' } }, res);
     assert.equal(res.code, 400);
 });
 
@@ -79,7 +79,7 @@ test('teachers cannot view submissions for another teachers class', async () => 
 
 test('students cannot read class-wide attendance reports', async () => {
     mock.method(Class, 'findById', async () => ({ teacher: 'teacher', students: ['student'] }));
-    const req = { params: { classId: 'class' }, user: { id: 'student', role: 'student' } };
+    const req = { params: { classId: 'class' }, user: { id: 'student', role: 'student', studentSince: new Date(0) } };
     for (const handler of [attendance.getAttendanceByClass, attendance.getClassReport]) {
         const res = response();
         await handler(req, res);
@@ -107,7 +107,7 @@ test('a class member can submit an assignment with an ObjectId student reference
     const populated = { populate() { return this; }, then(resolve) { return Promise.resolve({}).then(resolve); } };
     mock.method(Submission, 'findById', () => populated);
     const res = response();
-    await submission.submitAssignment({ user: { id: student.toString(), role: 'student' },
+    await submission.submitAssignment({ user: { id: student.toString(), role: 'student', studentSince: new Date(0) },
         body: { assignment: assignmentId.toString(), content: 'My practice' } }, res);
     assert.equal(res.code, 201);
 });

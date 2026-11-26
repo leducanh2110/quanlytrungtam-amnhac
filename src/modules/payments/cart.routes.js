@@ -1,10 +1,10 @@
 const router = require('express').Router();
 const { body } = require('express-validator');
-const { protect, studentOnly } = require('../auth/middleware.js');
+const { protect, customerOnly } = require('../auth/middleware.js');
 const { handleValidation, mongoIdParam } = require('../../middlewares/validator.js');
 const { rateLimit } = require('express-rate-limit');
-router.get('/orders/:id', protect, studentOnly, mongoIdParam(), handleValidation, require('./cart.controller.js').getOrder);
-router.post('/checkout', protect, studentOnly, rateLimit({ windowMs: 60000, limit: 20, standardHeaders: 'draft-8', legacyHeaders: false }),
+router.get('/orders/:id', protect, customerOnly, mongoIdParam(), handleValidation, require('./cart.controller.js').getOrder);
+router.post('/checkout', protect, customerOnly, rateLimit({ windowMs: 60000, limit: 20, standardHeaders: 'draft-8', legacyHeaders: false }),
     body('items').isArray({ min: 1, max: 30 }),
     body('items.*').custom(item => item && typeof item === 'object'
         && (item.courseId ? !item.productId && item.format === 'self_paced' : !!item.productId))

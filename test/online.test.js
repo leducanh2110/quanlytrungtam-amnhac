@@ -21,6 +21,7 @@ beforeEach(() => {
         order.ready = true; if (order.amount === 0) { order.status = 'paid'; order.paidAt = new Date(); } return order;
     });
 });
+beforeEach(() => mock.method(User, 'updateOne', async () => ({})));
 afterEach(() => { mock.restoreAll(); process.env = { ...originalEnv }; });
 const response = () => ({ statusCode: 200, status(value) { this.statusCode = value; return this; }, json(value) { this.data = value; return this; } });
 const next = error => { throw error; };

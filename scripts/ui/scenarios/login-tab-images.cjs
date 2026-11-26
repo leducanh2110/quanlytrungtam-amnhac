@@ -1,0 +1,63 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+
+module.exports = async ({ evaluate, view, wait, click, fill, pass, send, state, user, tabProducts, screenshots, coursePhoto }) => {
+    state.loginScenario = true;
+    await view('/login'); await fill('input[type=email]', user.email); await fill('input[type=password]', 'wrong123'); await click('Đăng nhập');
+    await wait('document.body.textContent.includes("Mật khẩu không đúng.")');
+    assert.equal(await evaluate('document.body.textContent.includes("Đăng nhập thất bại")'), false);
+    await fill('input[type=password]', 'correct123'); await click('Đăng nhập');
+    await wait('location.pathname !== "/login"'); assert.equal(state.loginFailures, 0);
+    pass('incorrect password followed by correct credentials signs in without reloading the login page');
+    await evaluate('localStorage.removeItem("token");localStorage.removeItem("user")');
+    await view('/login'); await fill('input[type=email]', 'missing@example.test'); await fill('input[type=password]', 'wrong123');
+    await click('Đăng nhập'); await wait('document.body.textContent.includes("Tài khoản không tồn tại.")');
+    await fill('input[type=email]', user.email);
+    for (let attempt = 2; attempt <= 5; attempt++) {
+        await click('Đăng nhập');
+        await wait(attempt < 5 ? `document.body.textContent.includes('Còn ${5 - attempt} lần thử')` : 'document.querySelector("button[type=submit]").disabled && document.body.textContent.includes("Bạn có thể thử đăng nhập lại sau")');
+    }
+    const requests = state.apiWrites['/api/auth/login'];
+    assert.equal(await evaluate('document.querySelector("button[type=submit]").disabled'), true);
+    await evaluate('document.querySelector("form").requestSubmit()');
+    assert.equal(state.apiWrites['/api/auth/login'], requests);
+    assert.ok(await evaluate('document.body.textContent.includes("4 phút") || document.body.textContent.includes("5 phút")'));
+    state.loginFailures = 0; state.loginLockedUntil = 0;
+    await view('/login'); await fill('input[type=email]', user.email); await fill('input[type=password]', 'correct123');
+    state.loginLockedUntil = Date.now() + 1000;
+    await click('Đăng nhập'); await wait('document.body.textContent.includes("Bạn có thể thử đăng nhập lại sau")');
+    await wait('!document.querySelector("button[type=submit]").disabled'); await click('Đăng nhập'); await wait('location.pathname !== "/login"');
+    pass('missing-account/password errors remain distinct, five failures disable submission, and an elapsed server cooldown permits login again');
+    state.loginScenario = false;
+    await evaluate(`localStorage.setItem('token','test-admin');localStorage.setItem('user',JSON.stringify(${JSON.stringify({...user, role:'admin'})}))`);
+    const photo = path.join(screenshots, 'tab-cover-fixture.jpg'), document = path.join(screenshots, 'tab-document-fixture.pdf');
+    await fs.writeFile(photo, coursePhoto); await fs.writeFile(document, '%PDF-1.4 fixture');
+    const upload = async (selector, file) => {
+        const { root } = await send('DOM.getDocument'); const { nodeId } = await send('DOM.querySelector', { nodeId: root.nodeId, selector });
+        assert.ok(nodeId); await send('DOM.setFileInputFiles', { nodeId, files: [file] });
+    };
+    await view('/admin/tabs'); await click('Thêm sản phẩm'); await wait('!!document.querySelector("[role=dialog]")');
+    assert.equal(await evaluate('document.querySelector("input[name=image]").required'), true);
+    await fill('[role=dialog] input[maxlength="200"]', 'Bản nhạc có ảnh kiểm thử');
+    await upload('input[name=image]', photo); await wait('document.querySelector("[role=dialog] img")?.src.startsWith("blob:")');
+    await upload('[role=dialog] input[type=file]:not([name=image])', document);
+    await fill('[role=dialog] input[type=url]', 'https://video.example.test/demo');
+    await send('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 1, mobile: true });
+    assert.ok(await evaluate('document.documentElement.scrollWidth <= innerWidth + 1'));
+    assert.ok(await evaluate('document.querySelector("[role=dialog]").getBoundingClientRect().height <= innerHeight'));
+    await click('Lưu sản phẩm'); await wait('!document.querySelector("[role=dialog]")');
+    const item = tabProducts.find(item => item.title === 'Bản nhạc có ảnh kiểm thử'); assert.ok(item.image);
+    await wait(`!!document.querySelector('img[src="${item.image}"]')`);
+    await evaluate('[...document.querySelectorAll("tr")].find(row=>row.textContent.includes("Bản nhạc có ảnh kiểm thử")).querySelector("button").click()');
+    await wait('!!document.querySelector("[role=dialog]")');
+    assert.equal(await evaluate('document.querySelector("[role=dialog] img").getAttribute("src")'), item.image);
+    const first = item.image; await click('Lưu sản phẩm'); await wait('!document.querySelector("[role=dialog]")'); assert.equal(item.image, first);
+    await evaluate('[...document.querySelectorAll("tr")].find(row=>row.textContent.includes("Bản nhạc có ảnh kiểm thử")).querySelector("button").click()');
+    await wait('!!document.querySelector("[role=dialog]")'); await upload('input[name=image]', photo); await click('Lưu sản phẩm');
+    await wait('!document.querySelector("[role=dialog]")'); assert.notEqual(item.image, first);
+    await evaluate('localStorage.removeItem("token");localStorage.removeItem("user")'); await view('/tabs');
+    await wait(`document.querySelector('img[src="${item.image}"]')?.naturalWidth > 0`);
+    assert.ok(await evaluate('document.documentElement.scrollWidth <= innerWidth + 1'));
+    pass('admin creates, previews, preserves and replaces a separate tab cover; anonymous customers see the uploaded image on mobile');
+};

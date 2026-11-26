@@ -15,7 +15,7 @@ const endpoint = fn => async (req, res, next) => {
 };
 const hash = value => crypto.createHash('sha256').update(value).digest('hex');
 const productPublic = product => ({ _id: product._id, title: product.title,
-    description: product.description, category: product.category, price: product.price, active: product.active });
+    description: product.description, image: product.image || '', category: product.category, price: product.price, active: product.active });
 const guestOrder = order => ({ ...payments.serializeCheckout(order),
     productTitle: tabPurchases.itemsOf(order).map(item => item.title).join(', '),
     customerEmail: order.customerEmail || order.student?.email, customerName: order.customerName || order.student?.name });
@@ -36,20 +36,35 @@ exports.adminList = endpoint(async (req, res) => {
     res.json(await TabProduct.find().select('+tabFilename +demoVideoUrl').sort({ createdAt: -1 }));
 });
 exports.save = endpoint(async (req, res) => {
-    const { title, description, category, price, demoVideoUrl, active } = req.body;
-    const product = req.params.id ? await TabProduct.findById(req.params.id).select('+tabFilename +demoVideoUrl') : new TabProduct();
-    if (!product) return res.status(404).json({ message: 'Không tìm thấy sản phẩm.' });
-    product.title = title;
-    product.description = description || '';
-    product.category = category;
-    product.price = price;
-    product.demoVideoUrl = demoVideoUrl;
-    product.active = active !== false && active !== 'false';
-    if (req.file) product.tabFilename = req.file.filename;
-    if (req.file) await require('../../shared/storage/objects.js').persist(req.file.path, req.file.mimetype);
-    await product.save();
-    // Older files stay private for previously purchased order snapshots.
-    res.status(req.params.id ? 200 : 201).json(productPublic(product));
+    let image, previousImage, saved = false;
+    try {
+        const { title, description, category, price, demoVideoUrl, active } = req.body;
+        const product = req.params.id ? await TabProduct.findById(req.params.id).select('+tabFilename +demoVideoUrl') : new TabProduct();
+        if (!product) return res.status(404).json({ message: 'Không tìm thấy sản phẩm.' });
+        if (!req.params.id && !req.imageFile) return res.status(400).json({ message: 'Vui lòng thêm ảnh đại diện cho tab / bản nhạc.' });
+        product.title = title;
+        product.description = description || '';
+        product.category = category;
+        product.price = price;
+        product.demoVideoUrl = demoVideoUrl;
+        product.active = active !== false && active !== 'false';
+        if (req.file) product.tabFilename = req.file.filename;
+        await product.validate();
+        if (req.imageFile) {
+            previousImage = product.image;
+            image = await require('./images.js').save({ buffer: await fs.promises.readFile(req.imageFile.path), mimetype: req.imageFile.mimetype });
+            product.image = image;
+        }
+        if (req.file) await require('../../shared/storage/objects.js').persist(req.file.path, req.file.mimetype);
+        await product.save();
+        saved = true;
+        if (image && previousImage && previousImage !== image) await require('./images.js').remove(previousImage);
+        // Older files stay private for previously purchased order snapshots.
+        res.status(req.params.id ? 200 : 201).json(productPublic(product));
+    } finally {
+        if (!saved && image) await require('./images.js').remove(image);
+        for (const file of [req.imageFile, ...(!saved && req.file ? [req.file] : [])].filter(Boolean)) await fs.promises.unlink(file.path).catch(() => {});
+    }
 });
 
 exports.createOrder = endpoint(async (req, res) => {

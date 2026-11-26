@@ -43,17 +43,11 @@ exports.session = endpoint(async (req, res) => {
 });
 
 exports.inbox = endpoint(async (req, res) => {
-    // Grouping is computed from current roles/enrollments, never a client-supplied
-    // label. A former guest moves to Students as soon as they register a course.
+    // An unpaid registration/class placement never makes its owner a learner.
     const result = await Conversation.aggregate([
         { $lookup: { from: User.collection.name, localField: 'user', foreignField: '_id', as: 'account' } },
         { $unwind: { path: '$account', preserveNullAndEmptyArrays: true } },
-        { $lookup: { from: 'enrollments', let: { owner: { $ifNull: ['$user', null] } }, pipeline: [
-            { $match: { $expr: { $and: [{ $eq: ['$student', '$$owner'] }, { $in: ['$status', ['pending', 'confirmed']] }] } } }, { $limit: 1 },
-        ], as: 'enrolled' } },
-        { $lookup: { from: 'classes', let: { owner: { $ifNull: ['$user', null] } }, pipeline: [
-            { $match: { $expr: { $in: ['$$owner', { $ifNull: ['$students', []] }] } } }, { $limit: 1 },
-        ], as: 'member' } },
+        require('../users/roles.js').paidLookup({ $ifNull: ['$user', null] }),
         { $lookup: { from: Message.collection.name, let: { thread: '$_id' }, pipeline: [
             { $match: { $expr: { $eq: ['$conversation', '$$thread'] } } }, { $sort: { _id: -1 } }, { $limit: 1 },
         ], as: 'last' } },
@@ -65,7 +59,7 @@ exports.inbox = endpoint(async (req, res) => {
         { $set: {
             group: { $switch: { branches: [
                 { case: { $eq: ['$account.role', 'teacher'] }, then: 'teachers' },
-                { case: { $and: [{ $eq: ['$account.role', 'student'] }, { $or: [{ $gt: [{ $size: '$enrolled' }, 0] }, { $gt: [{ $size: '$member' }, 0] }] }] }, then: 'students' },
+                { case: require('../users/roles.js').learnerExpression('$account.role', '$account.studentSince'), then: 'students' },
             ], default: 'guests' } },
             name: { $ifNull: ['$account.name', '$guestName'] }, email: { $ifNull: ['$account.email', '$guestEmail'] },
             lastMessage: { $arrayElemAt: ['$last', 0] }, unreadCount: { $ifNull: [{ $arrayElemAt: ['$unread.total', 0] }, 0] },

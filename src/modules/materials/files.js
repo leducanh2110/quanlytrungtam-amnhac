@@ -18,11 +18,12 @@ const insideUploads = file => {
 };
 
 async function resolveFile(req, res) {
+    if (req.user.role === 'guest') { access.unpaid(res); return; }
     res.set('Cache-Control', 'private, no-store');
     res.set('X-Content-Type-Options', 'nosniff');
     res.vary('Authorization');
     const material = await Material.findById(req.params.id);
-    if (!material || (material.status === 'archived' && req.user.role === 'student')) {
+    if (!material || (material.status === 'archived' && require('../users/roles.js').isCustomer(req.user.role))) {
         res.status(404).json({ message: 'Không tìm thấy tài liệu!' }); return;
     }
     if (material.course && !await access.courseAccess(req, res, material.course)) return;

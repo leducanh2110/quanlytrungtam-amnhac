@@ -30,10 +30,12 @@ const summary = (index = 0) => ({ enrollment: enrollmentIds[index], enrollmentTy
     percentage: (index ? state.completeOther : state.complete).size * 50, completedThisWeek: (index ? state.completeOther : state.complete).size });
 const payment = () => state.order && ({ ...state.order, status: state.paid ? 'paid' : 'pending', emailSentAt: state.paid ? new Date().toISOString() : null });
 const learningFlags = () => {
+    if (state.customerRole === 'guest') return { role: 'guest', hasSelfPaced: false, hasLiveLearning: false,
+        hasEnrollment: false, canUseLearning: false, canPayTuition: !!state.tuitionBill };
     if (state.pendingOnly) return { hasSelfPaced: false, hasLiveLearning: false, hasEnrollment: false, canUseLearning: false, canPayTuition: !!state.tuitionBill };
     const hasSelfPaced = state.studentGroup ? ['self', 'both'].includes(state.studentGroup) : state.hasEnrollment;
     const hasLiveLearning = state.studentGroup ? ['live', 'both'].includes(state.studentGroup) : !!state.liveMonthly;
-    return { hasSelfPaced, hasLiveLearning, hasEnrollment: hasSelfPaced || hasLiveLearning, canUseLearning: hasSelfPaced || hasLiveLearning };
+    return { ...(state.customerRole ? { role: state.customerRole } : {}), hasSelfPaced, hasLiveLearning, hasEnrollment: hasSelfPaced || hasLiveLearning, canUseLearning: hasSelfPaced || hasLiveLearning };
 };
 
 function materialPdf() {
@@ -88,7 +90,7 @@ async function main() {
         return { [key]: rows.slice((page - 1) * limit, page * limit), total: rows.length, page, limit, totalPages: Math.ceil(rows.length / limit) };
     };
     const searchMatches = (text, values) => !text || values.some(value => typeof value === 'string' && new RegExp(require('../../src/shared/utils/search.js')(text), 'i').test(value));
-    app.get('/api/auth/profile', (req, res) => res.json(req.headers.authorization?.includes('test-empty') ? emptyBuyer : { ...user, role: req.headers.authorization?.includes('admin') ? 'admin' : req.headers.authorization?.includes('teacher') ? 'teacher' : 'student' }));
+    app.get('/api/auth/profile', (req, res) => res.json(req.headers.authorization?.includes('test-empty') ? emptyBuyer : { ...user, role: req.headers.authorization?.includes('admin') ? 'admin' : req.headers.authorization?.includes('teacher') ? 'teacher' : state.customerRole || 'student' }));
     app.get('/api/auth/learning-access', (req, res) => res.json(req.headers.authorization?.includes('test-empty') ? { hasEnrollment: true, canUseLearning: true, hasSelfPaced: false, hasLiveLearning: true } : learningFlags()));
     app.get('/api/payment-operations', (req, res) => {
         assert.ok(req.headers.authorization?.includes('admin'));
@@ -168,8 +170,20 @@ async function main() {
         state.hasEnrollment = true;
         res.json({ message: 'Đã kích hoạt khóa học.', enrollmentId: enrollmentIds[0], courseId: courses[0]._id, enrollmentType: 'online_self_paced' });
     });
-    app.post('/api/auth/login', (req, res) => res.json(req.body.email === 'admin@example.com' ? { token: 'test-admin', user: { ...user, role: 'admin' } }
-        : req.body.email === 'empty@example.com' ? { token: 'test-empty', user: emptyBuyer } : { token: 'test-student', user }));
+    app.post('/api/auth/login', (req, res) => {
+        if (state.loginScenario) {
+            if (state.loginLockedUntil > Date.now()) return res.status(429).json({ code: 'LOGIN_RATE_LIMITED', message: 'Bạn đã đăng nhập sai 5 lần. Vui lòng chờ 5 phút trước khi thử lại.', retryAfterSeconds: Math.ceil((state.loginLockedUntil - Date.now()) / 1000) });
+            if (req.body.email !== user.email || req.body.password !== 'correct123') {
+                state.loginFailures = (state.loginFailures || 0) + 1;
+                const code = req.body.email !== user.email ? 'ACCOUNT_NOT_FOUND' : 'INVALID_PASSWORD';
+                if (state.loginFailures >= 5) state.loginLockedUntil = Date.now() + 300000;
+                return res.status(401).json({ code, message: code === 'ACCOUNT_NOT_FOUND' ? 'Tài khoản không tồn tại.' : 'Mật khẩu không đúng.', attemptsRemaining: Math.max(0, 5 - state.loginFailures), ...(state.loginFailures >= 5 ? { retryAfterSeconds: 300 } : {}) });
+            }
+            state.loginFailures = 0;
+        }
+        res.json(req.body.email === 'admin@example.com' ? { token: 'test-admin', user: { ...user, role: 'admin' } }
+            : req.body.email === 'empty@example.com' ? { token: 'test-empty', user: emptyBuyer } : { token: 'test-student', user });
+    });
     app.post('/api/auth/register', (req, res) => res.status(201).json({ requiresEmailVerification: true, emailSent: true, message: 'Đăng ký thành công. Kiểm tra email để xác thực tài khoản trước khi đăng nhập.' }));
     app.post('/api/auth/resend-verification', (req, res) => res.json({ message: 'Vui lòng kiểm tra hộp thư và Spam.' }));
     app.post('/api/auth/forgot-password', (req, res) => res.json({ message: 'Nếu email đủ điều kiện, hệ thống sẽ gửi hướng dẫn.' }));
@@ -241,7 +255,7 @@ async function main() {
     const accounts = [
         { _id: '0123456789abcdef01234572', name: 'Lan Học viên', email: 'lan@example.com', role: 'student', group: 'students', phoneNumber: '0901234567' },
         { _id: '0123456789abcdef01234573', name: 'Minh Giảng viên', email: 'minh@example.com', role: 'teacher', group: 'teachers' },
-        { _id: '0123456789abcdef01234574', name: 'Khách mới', email: 'buyer@example.com', role: 'student', group: 'guests' },
+        { _id: '0123456789abcdef01234574', name: 'Khách mới', email: 'buyer@example.com', role: 'guest', group: 'guests' },
         { _id: '0123456789abcdef01234575', name: 'Admin', email: 'admin@example.com', role: 'admin', group: 'admins' },
     ];
     app.get('/api/users', (req, res) => {
@@ -453,6 +467,21 @@ async function main() {
     app.get('/api/tabs/products', (req, res) => state.tabListUnavailable ? res.status(503).json({ message: 'Không thể tải tab thử nghiệm.' }) : res.json(tabProducts.filter(item => item._id !== state.hiddenTabId)));
     app.get('/api/tabs/admin/products', (req, res) => res.json(tabProducts));
     app.get('/api/tabs/admin/orders', (req, res) => res.json(tabOrders));
+    const tabImages = new Map();
+    app.get('/uploads/tab-images/:file', (req, res) => tabImages.has(req.path) ? res.type('jpeg').send(tabImages.get(req.path)) : res.sendStatus(404));
+    const tabUpload = require('multer')({ storage: require('multer').memoryStorage() }).fields([{ name: 'image', maxCount: 1 }, { name: 'tabFile', maxCount: 1 }]);
+    const saveTab = (req, res) => {
+        assert.ok(req.headers.authorization?.includes('admin'));
+        const item = req.params.id ? tabProducts.find(item => item._id === req.params.id) : { _id: '0123456789abcdef01234999' };
+        assert.ok(item); if (!req.params.id) { assert.ok(req.files?.image?.[0]); assert.ok(req.files?.tabFile?.[0]); tabProducts.push(item); }
+        const cover = req.files?.image?.[0];
+        if (cover) { if (item.image) tabImages.delete(item.image); item.image = `/uploads/tab-images/${require('node:crypto').randomUUID()}.jpg`; tabImages.set(item.image, cover.buffer); }
+        Object.assign(item, req.body, { price: Number(req.body.price), active: req.body.active !== 'false' });
+        if (req.files?.tabFile?.[0]) item.tabFilename = 'fixture-private.pdf';
+        res.status(req.params.id ? 200 : 201).json(item);
+    };
+    app.post('/api/tabs/admin/products', tabUpload, saveTab);
+    app.put('/api/tabs/admin/products/:id', tabUpload, saveTab);
     app.post('/api/tabs/orders', (req, res) => {
         assert.ok(req.headers['x-order-token']);
         state.tabRequests.push({ body: req.body, token: req.headers['x-order-token'], authorization: req.headers.authorization });
@@ -630,8 +659,16 @@ async function main() {
             await view('/'); await require('./scenarios/commerce-hardening.cjs')({ evaluate, view, wait, click, fill, pass, send, state, courses, user, tabOrders, enrollmentIds, advising });
             assert.deepEqual(exceptions, []); await send('Browser.close'); closed = true; return;
         }
+        if (process.argv.includes('--login-tab-images')) {
+            await view('/'); await require('./scenarios/login-tab-images.cjs')({ evaluate, view, wait, click, fill, pass, send, state, user, tabProducts, screenshots, coursePhoto });
+            assert.deepEqual(exceptions, []); await send('Browser.close'); closed = true; return;
+        }
         if (process.argv.includes('--auth-controls')) {
             await view('/'); await require('./scenarios/auth-controls.cjs')({ send, evaluate, view, wait, fill, pass, courses });
+            assert.deepEqual(exceptions, []); await send('Browser.close'); closed = true; return;
+        }
+        if (process.argv.includes('--customer-roles')) {
+            await view('/'); await require('./scenarios/customer-roles.cjs')({ send, evaluate, view, wait, pass, state, user, courses, enrollmentIds });
             assert.deepEqual(exceptions, []); await send('Browser.close'); closed = true; return;
         }
         const teacherClassesScenario = () => require('./scenarios/teacher-classes.cjs')({ send, evaluate, view, wait, click, fill, closeTopModal, screenshot, pass, state });

@@ -6,16 +6,17 @@ import { Plus, Pencil, Trash2, User, Mail, Lock, Phone, Shield, Search, BookOpen
 import useRemoteData from '../../../hooks/useRemoteData.js';
 
 const ROLE_OPTIONS = [
-  { value: 'student', label: 'Khách / Học viên (theo đăng ký khóa học)' },
+  { value: 'guest', label: 'Khách' },
+  { value: 'student', label: 'Học viên' },
   { value: 'teacher', label: 'Giảng viên' },
-  { value: 'admin', label: 'Quản trị' },
+  { value: 'admin', label: 'Admin' },
 ];
 
 const emptyCreateForm = {
   name: '',
   email: '',
   password: '',
-  role: 'student',
+  role: 'guest',
   phoneNumber: '',
 };
 
@@ -68,7 +69,7 @@ export default function ManageUsers() {
     name: '',
     email: '',
     phoneNumber: '',
-    role: 'student',
+    role: 'guest',
     password: '',
   });
   const [editSubmitting, setEditSubmitting] = useState(false);
@@ -108,7 +109,7 @@ export default function ManageUsers() {
       name: row.name || '',
       email: row.email || '',
       phoneNumber: row.phoneNumber || '',
-      role: row.role || 'student',
+      role: row.role || 'guest',
       password: '',
     });
   };
@@ -154,7 +155,7 @@ export default function ManageUsers() {
   const renderUser = row => <article key={row._id} className="rounded-lg border border-border bg-white p-4 space-y-3">
     <div className="flex items-start gap-3"><span className="w-9 h-9 shrink-0 rounded-full bg-blue-50 text-blue-700 flex items-center justify-center font-semibold">{row.name?.charAt(0)?.toUpperCase()}</span><div className="min-w-0"><h3 className="font-semibold break-words">{row.name}</h3><p className="text-sm text-slate-500 break-all">{row.email}</p></div></div>
     <p className="text-sm text-slate-500">{row.phoneNumber || 'Chưa có số điện thoại'}</p>
-    {row.group === 'students' && <StudentLearning learning={row.learning} />}
+    {(row.group === 'students' || (row.group === 'guests' && row.learning?.courses?.length > 0)) && <StudentLearning learning={row.learning} />}
     <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-xs text-slate-400">{row.createdAt ? new Date(row.createdAt).toLocaleDateString('vi-VN') : ''}</span><div className="flex gap-1">
       <Button size="sm" variant="ghost" aria-label={`Sửa người dùng ${row.name}`} icon={Pencil} onClick={() => openEdit(row)}>Sửa</Button>
       <Button size="sm" variant="ghost" className="text-red-600" aria-label={`Xóa người dùng ${row.name}`} icon={Trash2} onClick={() => handleDelete(row._id, row.name)}>Xóa</Button>
@@ -163,14 +164,14 @@ export default function ManageUsers() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title={<>Quản lý người dùng</>} description={<>Phân nhóm theo vai trò và đăng ký khóa học hiện tại.</>} actions={<><Button onClick={openCreate} className="shrink-0 group">
+      <PageHeader title={<>Quản lý người dùng</>} description={<>Bốn vai trò riêng: Khách, Học viên, Giảng viên và Admin.</>} actions={<><Button onClick={openCreate} className="shrink-0 group">
           <Plus className="w-5 h-5 mr-2 " />
           Thêm người dùng
         </Button></>} />
 
       <div className="bg-white rounded-lg border border-slate-200 p-4 sm:p-5">
         <Input label="Tìm kiếm người dùng" aria-label="Tìm kiếm người dùng" type="search" icon={Search} maxLength={100} placeholder="Tên, email hoặc số điện thoại..." value={search} onChange={e => setSearch(e.target.value)} />
-        <p className="text-xs text-slate-500 mt-3">Khách là tài khoản chưa đăng ký khóa học. Khách chat chưa có tài khoản được quản lý trong Tin nhắn.</p>
+        <p className="text-xs text-slate-500 mt-3">Khách chỉ trở thành Học viên khi thanh toán khóa học hoặc học phí thành công. Đăng ký chờ thanh toán và mua riêng tab/bản nhạc vẫn là Khách. Khách chat chưa có tài khoản được quản lý trong Tin nhắn.</p>
       </div>
       {error && <div role="alert" className="bg-red-50 text-red-700 p-4 rounded-xl"><p>{error}</p><Button variant="secondary" className="mt-3" onClick={load}>Thử lại</Button></div>}
       {loading ? <p role="status" className="p-6 text-slate-500">Đang tải người dùng...</p> : !error && <>
@@ -222,7 +223,7 @@ export default function ManageUsers() {
             icon={Shield}
             value={createForm.role}
             onChange={(e) => setCreateForm((f) => ({ ...f, role: e.target.value }))}
-            options={ROLE_OPTIONS}
+            options={ROLE_OPTIONS.filter(option => option.value !== 'student')}
           />
           <Input
             label="Số điện thoại"
@@ -266,6 +267,7 @@ export default function ManageUsers() {
             onChange={(e) => setEditForm((f) => ({ ...f, role: e.target.value }))}
             options={ROLE_OPTIONS}
           />
+          <p className="text-xs text-slate-500">Vai trò Khách và Học viên do hệ thống xác định theo thanh toán khóa học hoặc học phí đã xác nhận.</p>
           <Input
             label="Số điện thoại"
             icon={Phone}

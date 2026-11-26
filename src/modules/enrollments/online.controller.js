@@ -20,7 +20,7 @@ const endpoint = fn => async (req, res, next) => {
 const ownedEnrollment = (req, id) => Enrollment.findOne({ _id: id, student: req.user.id });
 
 exports.request = endpoint(async (req, res) => {
-    if (req.user.role !== 'student') return fail(res, 403, 'Chỉ học viên được đăng ký.');
+    if (!require('../users/roles.js').isCustomer(req.user.role)) return fail(res, 403, 'Chức năng này dành cho tài khoản mua khóa học.');
     const { courseId, format, message } = req.body;
     if (!Object.hasOwn(TYPES, format) || !mongoose.isValidObjectId(courseId)) return fail(res, 400, 'Khóa học hoặc hình thức không hợp lệ.');
     const course = await Course.findById(courseId);
@@ -43,7 +43,7 @@ exports.request = endpoint(async (req, res) => {
         try {
             await Consultation.updateOne({ enrollment: enrollment._id }, { $setOnInsert: {
                 enrollment: enrollment._id, student: req.user.id, course: courseId,
-                messages: [{ sender: req.user.id, role: 'student', text: text || 'Tôi muốn được tư vấn lịch học online 1 kèm 1.' }],
+                messages: [{ sender: req.user.id, role: req.user.role, text: text || 'Tôi muốn được tư vấn lịch học online 1 kèm 1.' }],
             } }, { upsert: true, runValidators: true });
         } catch (error) { if (error.code !== 11000) throw error; }
     }
@@ -135,7 +135,7 @@ exports.resend = endpoint(async (req, res) => {
 
 exports.content = endpoint(async (req, res) => {
     const enrollment = await ownedEnrollment(req, req.params.id);
-    if (req.user.role !== 'student' || !enrollment || enrollment.enrollmentType !== 'online_self_paced'
+    if (!require('../users/roles.js').isCustomer(req.user.role) || !enrollment || enrollment.enrollmentType !== 'online_self_paced'
         || enrollment.status !== 'confirmed' || !enrollment.activatedAt) return fail(res, 403, 'Vui lòng thanh toán và kích hoạt đúng khóa tự học trước khi xem bài giảng.');
     if (!await require('../tuition/access.js').enrollmentAccess(req, res, enrollment)) return;
     res.set('Cache-Control', 'private, no-store');

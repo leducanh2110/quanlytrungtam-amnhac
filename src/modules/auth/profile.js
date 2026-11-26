@@ -4,20 +4,20 @@ const crypto = require('crypto');
 const User = require('../users/model.js');
 const endpoint = require('../../shared/utils/endpoint.js');
 const directory = path.join(require('../../config/paths.js').uploads, 'avatars');
-const serialize = user => ({ id: user._id, name: user.name, email: user.email, role: user.role,
+const serialize = (user, role) => ({ id: user._id, name: user.name, email: user.email, role,
     phoneNumber: user.phoneNumber || '', avatar: user.avatar || '' });
 
 exports.get = endpoint(async (req, res) => {
     const user = await User.findById(req.user.id);
     if (!user) return res.status(404).json({ message: 'Không tìm thấy tài khoản.' });
-    res.json(serialize(user));
+    res.json(serialize(user, req.user.role));
 });
 exports.update = endpoint(async (req, res) => {
     const data = Object.fromEntries(['name', 'phoneNumber'].filter(key => req.body[key] !== undefined).map(key => [key, req.body[key]]));
     if (!Object.keys(data).length) return res.status(400).json({ message: 'Vui lòng nhập tên hoặc số điện thoại.' });
     const user = await User.findByIdAndUpdate(req.user.id, { $set: data }, { new: true, runValidators: true });
     if (!user) return res.status(404).json({ message: 'Không tìm thấy tài khoản.' });
-    res.json(serialize(user));
+    res.json(serialize(user, req.user.role));
 });
 exports.avatar = endpoint(async (req, res) => {
     const file = req.file;
@@ -47,5 +47,5 @@ exports.avatar = endpoint(async (req, res) => {
     if (!objects.enabled() && /^\/uploads\/avatars\/[a-f0-9-]{36}\.(jpg|png|webp)$/.test(current.avatar || '')) {
         await fs.unlink(path.join(directory, path.basename(current.avatar))).catch(() => {});
     }
-    res.json({ avatar: user.avatar, user: serialize(user) });
+    res.json({ avatar: user.avatar, user: serialize(user, req.user.role) });
 });

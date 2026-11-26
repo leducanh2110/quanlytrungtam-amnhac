@@ -41,7 +41,7 @@ function key(file) {
     const target = path.resolve(file);
     const relative = path.relative(paths.root, target).split(path.sep).join('/');
     if (!/^(uploads|private)\//.test(relative) || relative.split('/').some(part => !part || part === '.' || part === '..') || relative.includes('\\')) throw failure();
-    if (!/^(uploads\/(avatars|about|course-images)\/|private\/(course-videos|course-trials|tab-files|material-files)\/)/.test(relative)
+    if (!/^(uploads\/(avatars|about|course-images|tab-images)\/|private\/(course-videos|course-trials|tab-files|material-files)\/)/.test(relative)
         && !/^uploads\/[^/]+$/.test(relative)) throw failure();
     return relative;
 }
@@ -83,7 +83,7 @@ async function remote(file) {
     const command = new HeadObjectCommand({ Bucket: process.env.B2_BUCKET_NAME, Key: objectKey });
     // Only public images use the bounded cache. Paid files, authorization and
     // signed URLs are always checked/generated for the current request.
-    if (!/^uploads\/(avatars|about|course-images)\//.test(objectKey)) return send(command);
+    if (!/^uploads\/(avatars|about|course-images|tab-images)\//.test(objectKey)) return send(command);
     const cached = metadata.get(objectKey);
     if (cached?.until > Date.now()) return cached.value;
     metadata.delete(objectKey);

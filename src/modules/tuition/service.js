@@ -13,7 +13,7 @@ const targets = async ({ classId, enrollmentId }) => {
         const cls = await Class.findById(classId);
         if (!cls) fail('Không tìm thấy lớp học.', 404);
         const [students, enrollments, course] = await Promise.all([
-            User.find({ _id: { $in: cls.students }, role: 'student' }).select('name email').lean(),
+            User.find({ _id: { $in: cls.students }, role: { $in: ['guest', 'student'] } }).select('name email').lean(),
             Enrollment.find({ classId, status: { $in: ['pending', 'confirmed'] },
                 enrollmentType: { $in: cls.mode === 'online' ? ['online_1v1', 'online_group'] : ['offline_class', 'offline_1v1'] } }).lean(),
             Course.findById(cls.course).select('title'),
@@ -48,7 +48,7 @@ const targets = async ({ classId, enrollmentId }) => {
         User.findById(enrollment.student).select('name email role'), Course.findById(enrollment.course).select('title'),
         enrollment.classId ? Class.findById(enrollment.classId) : null,
     ]);
-    if (!student || student.role !== 'student' || !course || (enrollment.classId && (!cls || !cls.students.some(value => id(value) === id(student))))) fail('Học viên, khóa học hoặc thành viên lớp không còn hợp lệ.');
+    if (!student || !require('../users/roles.js').isCustomer(student.role) || !course || (enrollment.classId && (!cls || !cls.students.some(value => id(value) === id(student))))) fail('Tài khoản, khóa học hoặc thành viên lớp không còn hợp lệ.');
     return [{ targetKey: cls ? `class:${id(cls)}:${id(student)}` : `enrollment:${id(enrollment)}`,
         student: student._id, course: course._id, class: cls?._id, enrollment: enrollment._id,
         enrollmentType: enrollment.enrollmentType, studentName: student.name, studentEmail: student.email,

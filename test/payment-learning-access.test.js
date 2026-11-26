@@ -37,7 +37,7 @@ async function setup(t) {
     mock.method(Fee, 'find', () => query([]));
     mock.method(Fee, 'exists', async () => null);
     mock.method(Course, 'findById', () => query(course));
-    mock.method(User, 'findById', () => query({ _id: ids.student, role: 'student' }));
+    mock.method(User, 'findById', () => query({ _id: ids.student, role: 'student', studentSince: new Date(0) }));
     mock.method(Material, 'findById', () => query({ _id: ids.material, title: 'Private sheet', course: ids.course,
         fileUrl: '/private/material-files/11111111-1111-4111-8111-111111111111.pdf', fileType: 'pdf', status: 'active' }));
     const storage = mock.method(objects, 'remote', async () => { throw new Error('Denied requests must not read storage'); });
@@ -58,7 +58,7 @@ test('an unpaid self-paced purchase does not enable learning menus', async t => 
     const { request } = await setup(t);
     const response = await request('/auth/learning-access');
     assert.equal(response.status, 200); const flags = await response.json();
-    assert.deepEqual(flags, empty);
+    assert.deepEqual(flags, { ...empty, role: 'student' });
     const { studentNavigation } = await import('../frontend/src/features/auth/studentNavigation.js');
     assert.deepEqual(studentNavigation(flags).map(item => item.to), ['/student/orders', '/consultations', '/profile']);
 });

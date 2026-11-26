@@ -26,7 +26,7 @@ async function setup(t) {
         if (!['A', 'B'].includes(token)) throw new Error('Invalid fixture token');
         return { id: token === 'A' ? a : b };
     });
-    mock.method(User, 'findById', id => query({ _id: id, name: 'Fixture', role: 'student' }));
+    mock.method(User, 'findById', id => query({ _id: id, name: 'Fixture', role: 'student', studentSince: new Date(0) }));
     mock.method(Checkout, 'findOne', filter => query(orders.find(row => matches(row, filter)) || null));
     const updates = mock.method(Checkout, 'updateOne', async () => ({ matchedCount: 1 }));
     const app = express(); app.use(express.json());
