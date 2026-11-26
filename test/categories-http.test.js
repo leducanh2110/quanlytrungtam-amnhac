@@ -16,7 +16,8 @@ afterEach(() => mock.restoreAll());
 function query(data, callbacks = {}) {
     return {
         populate(path, fields) { callbacks.populate?.(path, fields); return this; },
-        sort(value) { callbacks.sort?.(value); return Promise.resolve(data); },
+        sort(value) { callbacks.sort?.(value); return this; },
+        lean() { return this; },
         then(resolve, reject) { return Promise.resolve(data).then(resolve, reject); },
     };
 }

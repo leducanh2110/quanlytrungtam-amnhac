@@ -18,7 +18,7 @@ const Class = require('./model.js');
 //     { "student": "id3", "status": "absent",  "note": "Có phép" }
 //   ]
 // }
-exports.createAttendance = async (req, res) => {
+exports.createAttendance = async (req, res, next) => {
     try {
         const { classId, date, sessionNote, records } = req.body;
 
@@ -82,12 +82,12 @@ exports.createAttendance = async (req, res) => {
             attendance: populated,
         });
     } catch (error) {
-        res.status(500).json({ message: 'Lỗi server', error: error.message });
+        next(error);
     }
 };
 
 // PUT /api/attendance/:id — Cập nhật điểm danh (nếu điểm nhầm)
-exports.updateAttendance = async (req, res) => {
+exports.updateAttendance = async (req, res, next) => {
     try {
         const { records, sessionNote } = req.body;
 
@@ -108,12 +108,12 @@ exports.updateAttendance = async (req, res) => {
             attendance,
         });
     } catch (error) {
-        res.status(500).json({ message: 'Lỗi server', error: error.message });
+        next(error);
     }
 };
 
 // DELETE /api/attendance/:id — Xóa buổi điểm danh
-exports.deleteAttendance = async (req, res) => {
+exports.deleteAttendance = async (req, res, next) => {
     try {
         const attendance = await Attendance.findByIdAndDelete(req.params.id);
 
@@ -123,7 +123,7 @@ exports.deleteAttendance = async (req, res) => {
 
         res.json({ message: 'Xóa buổi điểm danh thành công!' });
     } catch (error) {
-        res.status(500).json({ message: 'Lỗi server', error: error.message });
+        next(error);
     }
 };
 
@@ -133,7 +133,7 @@ exports.deleteAttendance = async (req, res) => {
 
 // GET /api/attendance/class/:classId
 // Xem tất cả các buổi điểm danh của một lớp (Admin + Giảng viên)
-exports.getAttendanceByClass = async (req, res) => {
+exports.getAttendanceByClass = async (req, res, next) => {
     try {
         if (!await requireClassAccess(req, res, req.params.classId, true)) return;
         const { classId } = req.params;
@@ -183,13 +183,13 @@ exports.getAttendanceByClass = async (req, res) => {
             sessions: result,
         });
     } catch (error) {
-        res.status(500).json({ message: 'Lỗi server', error: error.message });
+        next(error);
     }
 };
 
 // GET /api/attendance/my/:classId
 // Học viên xem lịch sử điểm danh của BẢN THÂN trong một lớp
-exports.getMyAttendance = async (req, res) => {
+exports.getMyAttendance = async (req, res, next) => {
     try {
         if (!await requireClassAccess(req, res, req.params.classId)) return;
         const { classId } = req.params;
@@ -256,14 +256,14 @@ exports.getMyAttendance = async (req, res) => {
             history: myHistory,
         });
     } catch (error) {
-        res.status(500).json({ message: 'Lỗi server', error: error.message });
+        next(error);
     }
 };
 
 // GET /api/attendance/report/:classId
 // Báo cáo chuyên cần toàn lớp — Admin / Giảng viên xem
 // Trả về thống kê từng học viên: đi bao nhiêu buổi, vắng bao nhiêu, tỉ lệ %
-exports.getClassReport = async (req, res) => {
+exports.getClassReport = async (req, res, next) => {
     try {
         if (!await requireClassAccess(req, res, req.params.classId, true)) return;
         const { classId } = req.params;
@@ -334,6 +334,6 @@ exports.getClassReport = async (req, res) => {
             studentReport,
         });
     } catch (error) {
-        res.status(500).json({ message: 'Lỗi server', error: error.message });
+        next(error);
     }
 };

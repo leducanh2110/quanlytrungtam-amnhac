@@ -1,4 +1,5 @@
 import { Fragment, useState, useEffect, useCallback, useRef } from 'react';
+import usePolling from '../../hooks/usePolling.js';
 import { authService } from './api/auth.js';
 import { apiSession, invalidateApiSession, requireCurrentSession, setApiToken } from '../../lib/session.js';
 import { clearPurchaseSession, syncPurchaseSession } from '../tabs/purchaseSession.js';
@@ -47,28 +48,27 @@ export function AuthProvider({ children }) {
     window.addEventListener('storage', storage); window.addEventListener('focus', focus);
     return () => { window.removeEventListener('auth:session-changed', changed); window.removeEventListener('storage', storage); window.removeEventListener('focus', focus); };
   }, []);
-  const refreshLearningAccess = useCallback(async () => {
+  const refreshLearningAccess = useCallback(async (config = {}) => {
     if (!token || verifiedToken !== token || user?.role !== 'student') return false;
     const request = ++accessRequest.current.value;
     try {
-      const { data } = await authService.getLearningAccess();
-      if (request === accessRequest.current.value) setAccess({ key: accessKey, hasEnrollment: data.hasEnrollment === true,
+      const { data } = await authService.getLearningAccess(config?.signal ? config : undefined);
+      if (!config?.signal?.aborted && request === accessRequest.current.value) setAccess({ key: accessKey, hasEnrollment: data.hasEnrollment === true,
         hasSelfPaced: data.hasSelfPaced === true, hasLiveLearning: data.hasLiveLearning === true,
         canPayTuition: data.canPayTuition === true || data.hasLiveLearning === true, error: '' });
       return data.hasEnrollment === true;
     } catch {
-      if (request === accessRequest.current.value) setAccess({ key: accessKey, hasEnrollment: false, error: 'Không thể kiểm tra đăng ký khóa học. Vui lòng thử lại.' });
+      if (!config?.signal?.aborted && request === accessRequest.current.value) setAccess({ key: accessKey, hasEnrollment: false, error: 'Không thể kiểm tra đăng ký khóa học. Vui lòng thử lại.' });
       return false;
     }
   }, [token, verifiedToken, user?.role, accessKey]);
   useEffect(() => {
-    let active = true;
     const requests = accessRequest.current;
-    Promise.resolve().then(() => { if (active) refreshLearningAccess(); });
-    window.addEventListener('focus', refreshLearningAccess);
-    const timer = token && user?.role === 'student' ? setInterval(refreshLearningAccess, 30000) : null;
-    return () => { active = false; requests.value++; clearInterval(timer); window.removeEventListener('focus', refreshLearningAccess); };
-  }, [refreshLearningAccess, token, user?.role]);
+    return () => { requests.value++; };
+  }, [accessKey]);
+  usePolling(async config => { await refreshLearningAccess(config); return true; }, {
+    interval: 30000, enabled: !!token && verifiedToken === token && user?.role === 'student', requestKey: accessKey,
+  });
   const loading = !!token && verifiedToken !== token;
   useEffect(() => {
     if (!token) return;

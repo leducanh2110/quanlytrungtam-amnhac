@@ -1,17 +1,29 @@
 const LearningPath = require('./learning-path.model.js');
+const teachingAccess = require('./teaching-access.js');
+const authorFields = user => ['admin', 'teacher'].includes(user?.role) ? 'name email' : 'name';
+const publicPath = (path, full) => {
+    const value = path.toObject();
+    if (full) return value;
+    return { _id: value._id, course: value.course, title: value.title, description: value.description,
+        createdBy: value.createdBy ? { _id: value.createdBy._id, name: value.createdBy.name } : null,
+        topics: value.topics?.map(topic => ({ _id: topic._id, weekNumber: topic.weekNumber, title: topic.title,
+            description: topic.description, objectives: topic.objectives, resources: [] })) };
+};
 
 // ================================================================
 // TẠO LỘ TRÌNH HỌC TẬP
 // POST /api/learning-paths
 // Quyền: admin, teacher
 // ================================================================
-exports.createLearningPath = async (req, res) => {
+exports.createLearningPath = async (req, res, next) => {
     try {
         const { course, title, description, topics } = req.body;
 
         if (!course || !title) {
             return res.status(400).json({ message: 'Vui lòng nhập khóa học và tên lộ trình!' });
         }
+
+        await teachingAccess(req.user, course);
 
         const newPath = new LearningPath({
             course,
@@ -25,14 +37,14 @@ exports.createLearningPath = async (req, res) => {
 
         const populated = await LearningPath.findById(newPath._id)
             .populate('course', 'title price duration')
-            .populate('createdBy', 'name email');
+            .populate('createdBy', authorFields(req.user));
 
         res.status(201).json({
             message: 'Tạo lộ trình học tập thành công!',
             learningPath: populated,
         });
     } catch (error) {
-        res.status(500).json({ message: 'Lỗi server', error: error.message });
+        next(error);
     }
 };
 
@@ -41,24 +53,21 @@ exports.createLearningPath = async (req, res) => {
 // GET /api/learning-paths/course/:courseId
 // Quyền: tất cả (đã login)
 // ================================================================
-exports.getLearningPathByCourse = async (req, res) => {
+exports.getLearningPathByCourse = async (req, res, next) => {
     try {
         const full = req.user && (req.user.role !== 'student'
             || (await require('../tuition/access.js').accessible(req.user.id)).courses.includes(String(req.params.courseId)));
         const paths = await LearningPath.find({ course: req.params.courseId })
             .populate('course', 'title price duration')
-            .populate('createdBy', 'name email')
+            .populate('createdBy', authorFields(req.user))
             .sort({ createdAt: -1 });
 
         res.json({
             total: paths.length,
-            learningPaths: paths.map(path => {
-                const value = path.toObject();
-                return full ? value : { ...value, topics: value.topics?.map(topic => ({ ...topic, resources: [] })) };
-            }),
+            learningPaths: paths.map(path => publicPath(path, full)),
         });
     } catch (error) {
-        res.status(500).json({ message: 'Lỗi server', error: error.message });
+        next(error);
     }
 };
 
@@ -67,13 +76,13 @@ exports.getLearningPathByCourse = async (req, res) => {
 // GET /api/learning-paths
 // Quyền: tất cả (đã login)
 // ================================================================
-exports.getAllLearningPaths = async (req, res) => {
+exports.getAllLearningPaths = async (req, res, next) => {
     try {
         const filter = req.user.role === 'student'
             ? { course: { $in: (await require('../tuition/access.js').accessible(req.user.id)).courses } } : {};
         const paths = await LearningPath.find(filter)
             .populate('course', 'title price duration')
-            .populate('createdBy', 'name email')
+            .populate('createdBy', authorFields(req.user))
             .sort({ createdAt: -1 });
 
         res.json({
@@ -81,7 +90,7 @@ exports.getAllLearningPaths = async (req, res) => {
             learningPaths: paths,
         });
     } catch (error) {
-        res.status(500).json({ message: 'Lỗi server', error: error.message });
+        next(error);
     }
 };
 
@@ -90,11 +99,11 @@ exports.getAllLearningPaths = async (req, res) => {
 // GET /api/learning-paths/:id
 // Quyền: tất cả (đã login)
 // ================================================================
-exports.getLearningPathById = async (req, res) => {
+exports.getLearningPathById = async (req, res, next) => {
     try {
         const path = await LearningPath.findById(req.params.id)
             .populate('course', 'title price duration description')
-            .populate('createdBy', 'name email');
+            .populate('createdBy', authorFields(req.user));
 
         if (!path) {
             return res.status(404).json({ message: 'Không tìm thấy lộ trình!' });
@@ -104,7 +113,7 @@ exports.getLearningPathById = async (req, res) => {
 
         res.json(path);
     } catch (error) {
-        res.status(500).json({ message: 'Lỗi server', error: error.message });
+        next(error);
     }
 };
 
@@ -113,9 +122,13 @@ exports.getLearningPathById = async (req, res) => {
 // PUT /api/learning-paths/:id
 // Quyền: admin, teacher
 // ================================================================
-exports.updateLearningPath = async (req, res) => {
+exports.updateLearningPath = async (req, res, next) => {
     try {
         const { title, description, topics } = req.body;
+
+        const path = await LearningPath.findById(req.params.id);
+        if (!path) return res.status(404).json({ message: 'Không tìm thấy lộ trình!' });
+        await teachingAccess(req.user, path.course);
 
         const updatedPath = await LearningPath.findByIdAndUpdate(
             req.params.id,
@@ -123,7 +136,7 @@ exports.updateLearningPath = async (req, res) => {
             { new: true, runValidators: true }
         )
             .populate('course', 'title price duration')
-            .populate('createdBy', 'name email');
+            .populate('createdBy', authorFields(req.user));
 
         if (!updatedPath) {
             return res.status(404).json({ message: 'Không tìm thấy lộ trình!' });
@@ -134,7 +147,7 @@ exports.updateLearningPath = async (req, res) => {
             learningPath: updatedPath,
         });
     } catch (error) {
-        res.status(500).json({ message: 'Lỗi server', error: error.message });
+        next(error);
     }
 };
 
@@ -143,7 +156,7 @@ exports.updateLearningPath = async (req, res) => {
 // DELETE /api/learning-paths/:id
 // Quyền: admin
 // ================================================================
-exports.deleteLearningPath = async (req, res) => {
+exports.deleteLearningPath = async (req, res, next) => {
     try {
         const path = await LearningPath.findByIdAndDelete(req.params.id);
 
@@ -153,7 +166,7 @@ exports.deleteLearningPath = async (req, res) => {
 
         res.json({ message: 'Xóa lộ trình thành công!' });
     } catch (error) {
-        res.status(500).json({ message: 'Lỗi server', error: error.message });
+        next(error);
     }
 };
 
@@ -162,7 +175,7 @@ exports.deleteLearningPath = async (req, res) => {
 // POST /api/learning-paths/:id/topics
 // Quyền: admin, teacher
 // ================================================================
-exports.addTopic = async (req, res) => {
+exports.addTopic = async (req, res, next) => {
     try {
         const { weekNumber, title, description, objectives, resources } = req.body;
 
@@ -174,6 +187,8 @@ exports.addTopic = async (req, res) => {
         if (!path) {
             return res.status(404).json({ message: 'Không tìm thấy lộ trình!' });
         }
+
+        await teachingAccess(req.user, path.course);
 
         // Thêm chủ đề mới
         path.topics.push({
@@ -191,14 +206,14 @@ exports.addTopic = async (req, res) => {
 
         const populated = await LearningPath.findById(path._id)
             .populate('course', 'title price duration')
-            .populate('createdBy', 'name email');
+            .populate('createdBy', authorFields(req.user));
 
         res.status(201).json({
             message: 'Thêm chủ đề thành công!',
             learningPath: populated,
         });
     } catch (error) {
-        res.status(500).json({ message: 'Lỗi server', error: error.message });
+        next(error);
     }
 };
 
@@ -207,7 +222,7 @@ exports.addTopic = async (req, res) => {
 // PUT /api/learning-paths/:id/topics/:topicId
 // Quyền: admin, teacher
 // ================================================================
-exports.updateTopic = async (req, res) => {
+exports.updateTopic = async (req, res, next) => {
     try {
         const { weekNumber, title, description, objectives, resources } = req.body;
 
@@ -215,6 +230,8 @@ exports.updateTopic = async (req, res) => {
         if (!path) {
             return res.status(404).json({ message: 'Không tìm thấy lộ trình!' });
         }
+
+        await teachingAccess(req.user, path.course);
 
         // Tìm chủ đề cần sửa
         const topic = path.topics.id(req.params.topicId);
@@ -236,14 +253,14 @@ exports.updateTopic = async (req, res) => {
 
         const populated = await LearningPath.findById(path._id)
             .populate('course', 'title price duration')
-            .populate('createdBy', 'name email');
+            .populate('createdBy', authorFields(req.user));
 
         res.json({
             message: 'Cập nhật chủ đề thành công!',
             learningPath: populated,
         });
     } catch (error) {
-        res.status(500).json({ message: 'Lỗi server', error: error.message });
+        next(error);
     }
 };
 
@@ -252,12 +269,14 @@ exports.updateTopic = async (req, res) => {
 // DELETE /api/learning-paths/:id/topics/:topicId
 // Quyền: admin, teacher
 // ================================================================
-exports.removeTopic = async (req, res) => {
+exports.removeTopic = async (req, res, next) => {
     try {
         const path = await LearningPath.findById(req.params.id);
         if (!path) {
             return res.status(404).json({ message: 'Không tìm thấy lộ trình!' });
         }
+
+        await teachingAccess(req.user, path.course);
 
         const topic = path.topics.id(req.params.topicId);
         if (!topic) {
@@ -270,6 +289,6 @@ exports.removeTopic = async (req, res) => {
 
         res.json({ message: 'Xóa chủ đề thành công!' });
     } catch (error) {
-        res.status(500).json({ message: 'Lỗi server', error: error.message });
+        next(error);
     }
 };

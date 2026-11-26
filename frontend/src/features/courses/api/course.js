@@ -7,12 +7,13 @@ const courseRequest = (method, url, data, image) => {
     form.append(key, value == null ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value));
   }
   form.append('image', image);
-  return api[method](url, form, { headers: { 'Content-Type': 'multipart/form-data' } });
+  return api[method](url, form, { timeout: 0, headers: { 'Content-Type': 'multipart/form-data' } });
 };
 
 export const courseService = {
-  getAll: (params) => api.get('/courses', { params }),
-  getById: (id) => api.get(`/courses/${id}`),
+  options: config => api.get('/courses', { ...config, params: { view: 'options' } }),
+  getAll: (params, config) => api.get('/courses', { ...config, params }),
+  getById: (id, config) => api.get(`/courses/${id}`, config),
   create: (data, image) => courseRequest('post', '/courses', data, image),
   update: (id, data, image) => courseRequest('put', `/courses/${id}`, data, image),
   delete: (id) => api.delete(`/courses/${id}`),

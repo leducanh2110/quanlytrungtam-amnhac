@@ -87,6 +87,7 @@ test('official route compiler preserves nested API/uploads paths and SPA reload 
         ['/api/auth/login', '$RENDER_BACKEND_URL/api/auth/login'],
         ['/api/tabs/delivery/123/tab?token=fixture&item=456', '$RENDER_BACKEND_URL/api/tabs/delivery/123/tab?token=fixture&item=456'],
         ['/uploads/course-images/fixture.jpg', '$RENDER_BACKEND_URL/uploads/course-images/fixture.jpg'],
+        ['/sitemap.xml', '$RENDER_BACKEND_URL/api/seo/sitemap.xml'],
         ['/student/orders', '/index.html'], ['/courses/guitar', '/index.html'], ['/activate', '/index.html'],
     ];
     for (const [input, expected] of cases) {
@@ -97,6 +98,16 @@ test('official route compiler preserves nested API/uploads paths and SPA reload 
         assert.equal(destination, expected);
         if (input.startsWith('/api/') || input.startsWith('/uploads/')) assert.deepEqual(rule.env, ['RENDER_BACKEND_URL']);
     }
+});
+
+test('Vercel noindex headers cover private routes before JavaScript without hiding public pages', () => {
+    const compiled = getTransformedRoutes(vercel()); assert.equal(compiled.error, null);
+    const headers = pathname => Object.assign({}, ...compiled.routes.filter(route => route.headers && new RegExp(route.src).test(pathname)).map(route => route.headers));
+    for (const route of ['/api/auth/login', '/uploads/material-files/private.pdf', '/admin/courses', '/student/orders', '/teacher/classes', '/cart',
+        '/activate', '/contact', '/contact/request', '/login', '/register', '/reset-password', '/forgot-password', '/verify-email', '/profile', '/dashboard',
+        '/consultations', '/course-consultations', '/tabs/orders/123']) assert.equal(headers(route)['X-Robots-Tag'], 'noindex, nofollow', route);
+    for (const route of ['/', '/courses', '/courses/guitar', '/tabs', '/about', '/sitemap.xml', '/robots.txt']) assert.equal(headers(route)['X-Robots-Tag'], undefined, route);
+    assert.equal(headers('/api/auth/login')['Cache-Control'], 'private, no-store');
 });
 
 function preflight(origin) {

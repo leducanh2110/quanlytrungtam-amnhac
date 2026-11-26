@@ -6,12 +6,13 @@ import SEO from '../../../components/SEO.jsx';
 import useRemoteData from '../../../hooks/useRemoteData.js';
 import { courseService } from '../../courses/api/course.js';
 import homeGuitarIllustration from '../../../assets/illustrations/home-hero-guitar.svg';
-const loadCourses = () => courseService.getAll();
+const loadCourses = config => courseService.getAll({ page: 1, limit: 3 }, config);
 
 export default function HomeExperience() {
   const { data, loading, error } = useRemoteData('home-courses', loadCourses);
+  const courses = data?.courses || (Array.isArray(data) ? data : []);
   return <>
-    <SEO title="DAT music center — Trung tâm Guitar chuyên nghiệp" path="/" />
+    <SEO path="/" />
     <section className="page-shell !py-8 sm:!py-12 lg:!py-16">
       <div className="grid lg:grid-cols-[1.1fr_1fr] gap-10 lg:gap-16 items-center">
         <div className="py-3 lg:py-8">
@@ -40,7 +41,7 @@ export default function HomeExperience() {
     </section>
     <section className="page-shell !py-12 sm:!py-20">
       <div className="flex flex-wrap items-end justify-between gap-5 mb-8"><div><p className="eyebrow">Chọn bước khởi đầu</p><h2 className="editorial-heading text-3xl sm:text-[38px]">Khóa học dành cho bạn</h2></div><Link to="/courses" className="inline-flex items-center gap-2 text-sm font-medium text-primary py-2">Xem tất cả khóa học <ArrowRight size={16} /></Link></div>
-      {loading ? <div className="grid md:grid-cols-3 gap-5">{[1, 2, 3].map(i => <Skeleton key={i} className="h-80" />)}</div> : error ? <Card className="p-6"><p className="text-slate-600">Danh sách khóa học tạm thời chưa tải được.</p><Link to="/courses" className="text-primary font-medium">Mở trang khóa học</Link></Card> : !data?.length ? <Card className="p-8 text-slate-500">Các khóa học đang được chuẩn bị. Bạn có thể khám phá tab và bản nhạc trong thời gian chờ.</Card> : <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">{data.slice(0, 3).map(course => <CourseCard key={course._id} course={course} />)}</div>}
+      {loading ? <div className="grid md:grid-cols-3 gap-5">{[1, 2, 3].map(i => <Skeleton key={i} className="h-80" />)}</div> : error ? <Card className="p-6"><p className="text-slate-600">Danh sách khóa học tạm thời chưa tải được.</p><Link to="/courses" className="text-primary font-medium">Mở trang khóa học</Link></Card> : !courses.length ? <Card className="p-8 text-slate-500">Các khóa học đang được chuẩn bị. Bạn có thể khám phá tab và bản nhạc trong thời gian chờ.</Card> : <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">{courses.slice(0, 3).map(course => <CourseCard key={course._id} course={course} />)}</div>}
     </section>
     <section className="border-t border-border"><div className="page-shell !py-12 flex flex-col sm:flex-row gap-6 items-start sm:items-center justify-between"><div><p className="eyebrow">Bạn chưa biết bắt đầu từ đâu?</p><h2 className="text-xl sm:text-2xl font-medium tracking-tight">Cùng tìm cách học phù hợp với bạn.</h2></div><Link to="/contact" className="link-button link-button-secondary shrink-0">Nhắn tin với trung tâm <ArrowUpRight size={16} /></Link></div></section>
   </>;

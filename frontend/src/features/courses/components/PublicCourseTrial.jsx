@@ -7,7 +7,7 @@ import useRemoteData from '../../../hooks/useRemoteData.js';
 
 export default function PublicCourseTrial({ courseId }) {
   const [revision, setRevision] = useState(0);
-  const fetchTrial = useCallback(() => lectureService.trial(courseId), [courseId]);
+  const fetchTrial = useCallback(config => lectureService.trial(courseId, config), [courseId]);
   const result = useRemoteData(`${courseId}:${revision}`, fetchTrial);
   if (result.loading) return <p role="status" className="text-sm text-slate-500">Đang tải video học thử...</p>;
   if (result.error) return <Card className="p-5 space-y-3"><p className="text-sm text-slate-500">Chưa tải được video học thử.</p><Button variant="secondary" onClick={() => setRevision(value => value + 1)}>Tải lại phần học thử</Button></Card>;

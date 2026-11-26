@@ -8,7 +8,7 @@ import useRemoteData from '../../../hooks/useRemoteData.js';
 export default function CourseTrialManager({ courseId, disabled, onBusyChange }) {
   const [revision, setRevision] = useState(0);
   const [override, setOverride] = useState(null);
-  const fetchTrial = useCallback(() => lectureService.adminTrial(courseId), [courseId]);
+  const fetchTrial = useCallback(config => lectureService.adminTrial(courseId, config), [courseId]);
   const result = useRemoteData(`${courseId}:${revision}`, fetchTrial);
   const data = override || result.data;
   const trial = data?.trial;

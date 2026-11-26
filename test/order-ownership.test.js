@@ -16,7 +16,7 @@ test('an empty buyer cannot see another buyers paid order, even with forged quer
     const rows = [{ _id: orderId, student: b, kind: 'cart', reference: 'GC' + 'A'.repeat(20), amount: 1000, status: 'paid', lineItems: [{ title: 'Private purchase', price: 1000, course }], enrollments: [target] }];
     const own = filter => { assert.ok([a, b].includes(String(filter.student)), 'A signed-in owner filter is mandatory'); return rows.filter(row => row.student === String(filter.student)); };
     mock.method(Checkout, 'countDocuments', async filter => own(filter).length);
-    mock.method(Checkout, 'find', filter => query(own(filter)));
+    mock.method(Checkout, 'find', filter => query(own(filter.$and?.[0] || filter)));
     const app = express(); app.use('/api/orders', require('../src/modules/payments/order.routes.js')); app.use(errorHandler);
     const server = await new Promise(resolve => { const instance = app.listen(0, '127.0.0.1', () => resolve(instance)); });
     t.after(() => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); }));

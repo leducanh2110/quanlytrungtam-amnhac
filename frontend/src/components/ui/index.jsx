@@ -31,7 +31,7 @@ export function Button({ children, variant = 'primary', size = 'md', className =
       {...props}
     >
       {loading ? (
-        <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24" fill="none">
+        <svg aria-hidden="true" focusable="false" className="animate-spin h-4 w-4" viewBox="0 0 24 24" fill="none">
           <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
           <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
         </svg>
@@ -116,16 +116,16 @@ export function Card({ children, className = '', hover = false, ...props }) {
   );
 }
 
-export function Modal({ isOpen, onClose, title, children, size = 'md', className = '' }) {
-  return isOpen ? createPortal(<ModalSurface onClose={onClose} title={title} size={size} className={className}>{children}</ModalSurface>, document.body) : null;
+export function Modal({ isOpen, onClose, title, children, size = 'md', className = '', busy = false }) {
+  return isOpen ? createPortal(<ModalSurface onClose={onClose} title={title} size={size} className={className} busy={busy}>{children}</ModalSurface>, document.body) : null;
 }
 
-function ModalSurface({ onClose, title, children, size, className }) {
+function ModalSurface({ onClose, title, children, size, className, busy }) {
   const panel = useRef(null);
   const layer = useRef(null);
   const close = useRef(onClose);
   const headingId = useId();
-  useEffect(() => { close.current = onClose; }, [onClose]);
+  useEffect(() => { close.current = busy ? () => {} : onClose; }, [onClose, busy]);
   useEffect(() => {
     const previousFocus = document.activeElement;
     if (modalCount === 0) bodyOverflowBeforeModals = document.body.style.overflow;
@@ -164,18 +164,18 @@ function ModalSurface({ onClose, title, children, size, className }) {
       <div
         aria-hidden="true"
         className="modal-backdrop absolute inset-0 bg-slate-950/40"
-        onClick={onClose}
+        onClick={() => !busy && onClose()}
       />
       <div
-        ref={panel} role="dialog" aria-modal="true" aria-labelledby={title ? headingId : undefined} aria-label={title ? undefined : 'Hộp thoại'} tabIndex={-1}
+        ref={panel} role="dialog" aria-modal="true" aria-busy={busy || undefined} aria-labelledby={title ? headingId : undefined} aria-label={title ? undefined : 'Hộp thoại'} tabIndex={-1}
         className={`relative bg-white rounded-xl shadow-xl ${sizes[size]} w-full flex flex-col max-h-[calc(100dvh-2rem)] outline-none modal-enter ${className}`}
       >
         {title && (
           <div className="flex-shrink-0 flex items-center justify-between px-5 sm:px-6 py-4 border-b border-border bg-white rounded-t-xl z-10">
-            <h2 id={headingId} className="text-lg sm:text-xl font-semibold text-slate-900 pr-4">{title}</h2>
+            <h2 id={headingId} className="text-lg sm:text-xl font-semibold text-slate-900 pr-4 min-w-0 break-words [overflow-wrap:anywhere]">{title}</h2>
             <button
               onClick={onClose}
-              type="button" aria-label="Đóng hộp thoại"
+              type="button" aria-label="Đóng hộp thoại" disabled={busy}
               className="icon-motion p-2 min-h-10 min-w-10 shrink-0 text-gray-500 hover:text-gray-700 rounded-lg hover:bg-gray-100 cursor-pointer flex items-center justify-center"
             >
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
@@ -197,7 +197,7 @@ export function Skeleton({ className = '', ...props }) {
 export function Table({ columns, data, loading, emptyMessage = 'Không có dữ liệu', rowKey = '_id' }) {
   if (loading) {
     return (
-      <div className="space-y-4 p-4">
+      <div role="status" aria-label="Đang tải dữ liệu" aria-busy="true" className="space-y-4 p-4">
         {[...Array(5)].map((_, i) => <Skeleton key={i} className="h-16 w-full rounded-xl" />)}
       </div>
     );

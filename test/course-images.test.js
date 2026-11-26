@@ -169,7 +169,7 @@ test('image cleanup refuses arbitrary paths and public APIs return the saved ima
     for (const url of ['/uploads/course-images/../../private.png', '/uploads/avatar.png', 'https://example.com/a.jpg', null]) await images.remove(url);
     assert.equal(remove.mock.callCount(), 0);
     const course = { _id: courseId, title: 'Guitar', image: oldImage };
-    mock.method(Course, 'find', () => ({ populate() { return this; }, sort: async () => [course] }));
+    mock.method(Course, 'find', () => ({ populate() { return this; }, sort() { return this; }, lean: async () => [course] }));
     mock.method(Course, 'findById', () => query(course));
     assert.equal((await (await request('/api/courses', { method: 'GET', role: null })).json())[0].image, oldImage);
     assert.equal((await (await request(`/api/courses/${courseId}`, { method: 'GET', role: null })).json()).image, oldImage);

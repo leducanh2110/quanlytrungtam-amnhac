@@ -22,7 +22,7 @@ function getFileType(mimetype) {
 const populated = id => Material.findById(id).populate('course', 'title').populate('uploadedBy', 'name email');
 const fileData = file => ({ fileUrl: storage.url(file), originalName: file.originalname, fileType: getFileType(file.mimetype), fileSize: file.size });
 const tagsOf = tags => typeof tags === 'string' ? tags.split(',').map(t => t.trim()).filter(Boolean) : tags || [];
-const mutateFile = fn => endpoint(async (req, res) => {
+const mutateFile = fn => endpoint(async (req, res, next) => {
     try { await fn(req, res); }
     catch (error) { if (req.file) await storage.remove(storage.url(req.file)); throw error; }
 });
@@ -34,7 +34,7 @@ exports.prepareFile = async (req, res, next) => {
         req.material = doc; next();
     } catch (error) { next(error); }
 };
-exports.uploadMaterial = mutateFile(async (req, res) => {
+exports.uploadMaterial = mutateFile(async (req, res, next) => {
     if (!req.file) throw Object.assign(new Error('Vui lòng chọn file tài liệu.'), { status: 400 });
     if (typeof req.body.title !== 'string' || !req.body.title.trim()) throw Object.assign(new Error('Vui lòng nhập tên tài liệu.'), { status: 400 });
     await storage.validate(req.file);
@@ -52,14 +52,15 @@ exports.uploadMaterial = mutateFile(async (req, res) => {
 // Query: ?category=sheet_nhac&course=<id>&search=fingerstyle&fileType=pdf
 // Quyền: tất cả (đã login)
 // ================================================================
-exports.getAllMaterials = async (req, res) => {
+exports.getAllMaterials = async (req, res, next) => {
     try {
+        const pagination = require('../../shared/utils/pagination.js'), paging = pagination.parse(req.query);
         const { category, course, fileType, search, tag, status } = req.query;
 
         let filter = {};
 
         // Mặc định chỉ hiện tài liệu active
-        filter.status = status || 'active';
+        filter.status = req.user.role === 'student' ? 'active' : status || 'active';
 
         if (category) filter.category = category;
         if (course) filter.course = course;
@@ -73,20 +74,30 @@ exports.getAllMaterials = async (req, res) => {
         // Tìm kiếm theo title/description
         if (search !== undefined && (typeof search !== 'string' || search.length > 200)) return res.status(400).json({ message: 'Invalid search text.' });
         if (search) {
-            const literal = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const literal = paging ? require('../../shared/utils/search.js')(search) : search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
             filter.$or = [{ title: { $regex: literal, $options: 'i' } }, { description: { $regex: literal, $options: 'i' } }];
+            if (paging) {
+                const pattern = { $regex: literal, $options: 'i' };
+                const [courses, uploaders] = await Promise.all([
+                    require('../courses/model.js').find({ title: pattern }).select('_id').lean(),
+                    require('../users/model.js').find({ name: pattern }).select('_id').lean(),
+                ]);
+                filter.$or.push({ originalName: pattern }, { tags: pattern },
+                    { course: { $in: courses.map(item => item._id) } }, { uploadedBy: { $in: uploaders.map(item => item._id) } });
+            }
         }
-        const materials = await Material.find(filter)
+        const query = Material.find(filter)
             .populate('course', 'title')
             .populate('uploadedBy', 'name email')
-            .sort({ createdAt: -1 });
+            .sort({ createdAt: -1, _id: -1 });
+        const [materials, total] = await Promise.all([pagination.apply(query, paging).lean(), paging ? Material.countDocuments(filter) : null]);
 
         res.json({
-            total: materials.length,
-            materials,
+            total: total ?? materials.length,
+            materials, ...pagination.info(paging, total),
         });
     } catch (error) {
-        res.status(500).json({ message: 'Lỗi server', error: error.message });
+        next(error);
     }
 };
 
@@ -95,7 +106,7 @@ exports.getAllMaterials = async (req, res) => {
 // GET /api/materials/:id
 // Quyền: tất cả (đã login)
 // ================================================================
-exports.getMaterialById = async (req, res) => {
+exports.getMaterialById = async (req, res, next) => {
     try {
         const material = await Material.findById(req.params.id)
             .populate('course', 'title price duration')
@@ -109,7 +120,7 @@ exports.getMaterialById = async (req, res) => {
         res.set('Cache-Control', 'no-store');
         res.json(material);
     } catch (error) {
-        res.status(500).json({ message: 'Lỗi server', error: error.message });
+        next(error);
     }
 };
 
@@ -118,7 +129,7 @@ exports.getMaterialById = async (req, res) => {
 // GET /api/materials/course/:courseId
 // Quyền: tất cả (đã login)
 // ================================================================
-exports.getMaterialsByCourse = async (req, res) => {
+exports.getMaterialsByCourse = async (req, res, next) => {
     try {
         if (!await require('../tuition/access.js').courseAccess(req, res, req.params.courseId)) return;
         const materials = await Material.find({
@@ -134,7 +145,7 @@ exports.getMaterialsByCourse = async (req, res) => {
             materials,
         });
     } catch (error) {
-        res.status(500).json({ message: 'Lỗi server', error: error.message });
+        next(error);
     }
 };
 
@@ -143,7 +154,7 @@ exports.getMaterialsByCourse = async (req, res) => {
 // PUT /api/materials/:id
 // Quyền: admin, teacher
 // ================================================================
-exports.updateMaterial = async (req, res) => {
+exports.updateMaterial = async (req, res, next) => {
     try {
         const { title, description, category, course, tags, status } = req.body;
 
@@ -186,7 +197,7 @@ exports.updateMaterial = async (req, res) => {
             material: updatedMaterial,
         });
     } catch (error) {
-        res.status(500).json({ message: 'Lỗi server', error: error.message });
+        next(error);
     }
 };
 
@@ -196,7 +207,7 @@ exports.updateMaterial = async (req, res) => {
 // Quyền: admin, teacher
 // Form-data: file (bắt buộc)
 // ================================================================
-exports.replaceFile = mutateFile(async (req, res) => {
+exports.replaceFile = mutateFile(async (req, res, next) => {
     if (!req.file) throw Object.assign(new Error('Vui lòng chọn file thay thế.'), { status: 400 });
     const doc = req.material || await Material.findById(req.params.id);
     if (!doc) throw Object.assign(new Error('Không tìm thấy tài liệu.'), { status: 404 });
@@ -216,7 +227,7 @@ exports.replaceFile = mutateFile(async (req, res) => {
 // DELETE /api/materials/:id
 // Quyền: admin
 // ================================================================
-exports.deleteMaterial = endpoint(async (req, res) => {
+exports.deleteMaterial = endpoint(async (req, res, next) => {
     const doc = await Material.findByIdAndDelete(req.params.id);
     if (!doc) return res.status(404).json({ message: 'Không tìm thấy tài liệu.' });
     await storage.remove(doc.fileUrl);

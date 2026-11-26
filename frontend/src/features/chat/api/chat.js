@@ -1,5 +1,5 @@
 import axios from 'axios';
-const client = axios.create({ baseURL: '/api/chat' });
+const client = axios.create({ baseURL: '/api/chat', timeout: 60000 });
 export const chatHeaders = (token, guestToken) => token ? { Authorization: `Bearer ${token}` }
   : guestToken ? { 'X-Chat-Token': guestToken } : {};
 export function readChatGuest() {
@@ -18,8 +18,8 @@ export function chatClient(token, guestToken) {
   const config = { headers: chatHeaders(token, guestToken) };
   return {
     session: data => client.post('/session', data, config),
-    inbox: group => client.get('/inbox', { ...config, params: { group } }),
-    messages: (id, before) => client.get(`/${id}/messages`, { ...config, params: before ? { before } : {} }),
+    inbox: (group, request) => client.get('/inbox', { ...request, ...config, params: { group } }),
+    messages: (id, before, request) => client.get(`/${id}/messages`, { ...request, ...config, params: before ? { before } : {} }),
     send: (id, text, clientId) => client.post(`/${id}/messages`, { text, clientId }, config),
     read: (id, messageId) => client.post(`/${id}/read`, { messageId }, config),
   };

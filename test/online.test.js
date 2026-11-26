@@ -72,15 +72,15 @@ test('matching payment is recorded atomically and grants enrollment once', async
     const res = response(); await controller.webhook(request(), res, next);
     assert.deepEqual(res.data, { success: true }); assert.equal(update.mock.callCount(), 1); assert.equal(fulfill.mock.callCount(), 1);
 });
-test('a matching transfer received after QR expiry still pays the original order', async () => {
-    const pending = order({ expiresAt: new Date(Date.now() - 3600000) });
+test('a matching late transfer is acknowledged durably but cannot pay a cancelled order', async () => {
+    const pending = order({ expiresAt: new Date(Date.now() - 3600000), cancellationCleanedAt: new Date() });
     mock.method(Checkout, 'findOne', async () => pending);
-    mock.method(Checkout, 'findOneAndUpdate', async (filter, change) => {
-        assert.equal(filter.expiresAt, undefined); return { ...pending, ...change.$set };
+    mock.method(Checkout, 'findOneAndUpdate', (filter, change) => {
+        assert.equal(change.$set.status, 'cancelled'); return { select: async () => ({ ...pending, ...change.$set }) };
     });
     const fulfill = mock.method(payments, 'fulfill', async paid => { assert.equal(paid.status, 'paid'); assert.equal(paid.amount, pending.amount); });
     const res = response(); await controller.webhook(request(), res, next);
-    assert.deepEqual(res.data, { success: true }); assert.equal(fulfill.mock.callCount(), 1);
+    assert.deepEqual(res.data, { success: true }); assert.equal(fulfill.mock.callCount(), 0);
 });
 
 test('webhook replay repairs fulfillment without a second payment update', async () => {

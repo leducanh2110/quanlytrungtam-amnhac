@@ -27,18 +27,22 @@
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
     "dotenv": "^17.4.1",
-    "express": "^4.21.2",
+    "express": "^4.22.3",
     "express-mongo-sanitize": "^2.2.0",
-    "express-rate-limit": "^8.3.2",
+    "express-rate-limit": "^8.7.5",
     "express-validator": "^7.3.2",
     "fflate": "^0.8.3",
     "helmet": "^8.1.0",
     "hpp": "^0.2.3",
     "jsonwebtoken": "^9.0.3",
-    "mongoose": "^9.4.1",
-    "morgan": "^1.10.1",
-    "multer": "^2.1.1",
+    "mongoose": "^9.12.3",
+    "morgan": "^1.12.1",
+    "multer": "^2.5.0",
     "nodemailer": "^10.3.1"
+  },
+  "overrides": {
+    "@vercel/routing-utils": { "path-to-regexp": "^6.3.0" },
+    "nodemon": { "minimatch": "^11.0.1" }
   },
   "devDependencies": {
     "@vercel/routing-utils": "^6.6.1",

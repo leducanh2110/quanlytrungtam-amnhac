@@ -5,6 +5,7 @@ const Enrollment = require('../enrollments/model.js');
 const Checkout = require('./checkout.model.js');
 const coupons = require('./coupons.js');
 const preparation = require('./preparation.js');
+const expiry = require('./expiry.js');
 const payments = require('./service.js');
 const tabPurchases = require('../tabs/purchases.js');
 const endpoint = require('../../shared/utils/endpoint.js');
@@ -28,6 +29,8 @@ exports.checkout = endpoint(async (req, res) => {
     const couponCode = req.body.couponCode?.trim().toUpperCase();
     const cartKey = crypto.createHash('sha256').update(`${req.user.id}:${ids.join(',')}${tabIds.length ? `:tabs:${tabIds.join(',')}` : ''}`).digest('hex');
     let order = await Checkout.findOne({ cartKey, student: req.user.id });
+    order = await expiry.expire(order);
+    if (order?.status === 'cancelled') order = null;
     if (order && couponCode && order.couponCode !== couponCode) error(409, 'Giỏ này đã có QR với số tiền cố định. Vui lòng tiếp tục thanh toán đơn cũ.');
     if (!order) {
         const courses = await Course.find({ _id: { $in: ids } });
@@ -51,8 +54,9 @@ exports.checkout = endpoint(async (req, res) => {
             enrollments.push(enrollment);
         }
         const enrollmentIds = enrollments.map(item => item._id);
-        const existing = await Checkout.findOne({ student: req.user.id, preparationAbandonedAt: null, $or: [{ enrollment: { $in: enrollmentIds } }, { enrollments: { $in: enrollmentIds } }] });
-        if (existing) {
+        const reserved = await Checkout.findOne({ student: req.user.id, status: { $ne: 'cancelled' }, preparationAbandonedAt: null, $or: [{ enrollment: { $in: enrollmentIds } }, { enrollments: { $in: enrollmentIds } }] });
+        const existing = await expiry.expire(reserved);
+        if (existing && existing.status !== 'cancelled') {
             if (existing.cartKey === cartKey) order = existing;
             else error(409, 'Một khóa học đã có đơn thanh toán. Vào Lịch sử đơn hàng để tiếp tục đơn đó hoặc bỏ khóa học khỏi giỏ.');
         } else {

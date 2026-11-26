@@ -53,32 +53,42 @@ exports.createClass = async (req, res, next) => {
 
 // GET /api/classes — Lấy tất cả lớp học (admin xem toàn bộ)
 // Hỗ trợ lọc: ?status=active hoặc ?course=<courseId>
-exports.getAllClasses = async (req, res) => {
+exports.getAllClasses = async (req, res, next) => {
     try {
+        const pagination = require('../../shared/utils/pagination.js'), paging = pagination.parse(req.query);
         const { status, course } = req.query;
 
         let filter = {};
         if (status) filter.status = status;
         if (course) filter.course = course;
+        if (req.query.search) {
+            const pattern = { $regex: require('../../shared/utils/search.js')(req.query.search), $options: 'i' };
+            const [courses, teachers] = await Promise.all([
+                require('../courses/model.js').find({ title: pattern }).select('_id').lean(),
+                User.find({ role: 'teacher', name: pattern }).select('_id').lean(),
+            ]);
+            filter.$or = [{ name: pattern }, { course: { $in: courses.map(item => item._id) } }, { teacher: { $in: teachers.map(item => item._id) } }];
+        }
 
-        const classes = await Class.find(filter)
+        const query = Class.find(filter)
             .select('+meetingUrl')
             .populate('course', 'title price duration')
             .populate('teacher', 'name email phoneNumber')
             .populate('students', 'name email')
-            .sort({ createdAt: -1 });
+            .sort({ createdAt: -1, _id: -1 });
+        const [classes, count] = await Promise.all([pagination.apply(query, paging).lean(), paging ? Class.countDocuments(filter) : null]);
 
         res.json({
-            total: classes.length,
-            classes,
+            total: count ?? classes.length,
+            classes, ...pagination.info(paging, count),
         });
     } catch (error) {
-        res.status(500).json({ message: 'Lỗi server', error: error.message });
+        next(error);
     }
 };
 
 // GET /api/classes/:id — Xem chi tiết một lớp học
-exports.getClassById = async (req, res) => {
+exports.getClassById = async (req, res, next) => {
     try {
         if (!await require('./access.js')(req, res, req.params.id)) return;
         const foundClass = await Class.findById(req.params.id)
@@ -90,9 +100,16 @@ exports.getClassById = async (req, res) => {
             return res.status(404).json({ message: 'Không tìm thấy lớp học!' });
         }
 
+        if (req.user.role === 'student') {
+            const cls = foundClass.toObject ? foundClass.toObject() : foundClass;
+            return res.json({ _id: cls._id, name: cls.name, mode: cls.mode, course: cls.course,
+                teacher: cls.teacher ? { _id: cls.teacher._id, name: cls.teacher.name } : null,
+                schedule: cls.schedule, maxStudents: cls.maxStudents, status: cls.status,
+                studentCount: cls.students?.length || 0 });
+        }
         res.json(foundClass);
     } catch (error) {
-        res.status(500).json({ message: 'Lỗi server', error: error.message });
+        next(error);
     }
 };
 
@@ -120,7 +137,7 @@ exports.updateClass = async (req, res, next) => {
 };
 
 // DELETE /api/classes/:id — Xóa lớp học
-exports.deleteClass = async (req, res) => {
+exports.deleteClass = async (req, res, next) => {
     try {
         const foundClass = await Class.findById(req.params.id);
 
@@ -149,12 +166,12 @@ exports.deleteClass = async (req, res) => {
 
         res.json({ message: 'Xóa lớp học thành công!' });
     } catch (error) {
-        res.status(500).json({ message: 'Lỗi server', error: error.message });
+        next(error);
     }
 };
 
 // POST /api/classes/:id/add-student — Admin thêm học viên vào lớp
-exports.addStudentToClass = async (req, res) => {
+exports.addStudentToClass = async (req, res, next) => {
     try {
         const { studentId } = req.body;
 
@@ -204,12 +221,12 @@ exports.addStudentToClass = async (req, res) => {
             class: updated,
         });
     } catch (error) {
-        res.status(500).json({ message: 'Lỗi server', error: error.message });
+        next(error);
     }
 };
 
 // DELETE /api/classes/:id/remove-student — Admin xóa học viên khỏi lớp
-exports.removeStudentFromClass = async (req, res) => {
+exports.removeStudentFromClass = async (req, res, next) => {
     try {
         const { studentId } = req.body;
 
@@ -234,7 +251,7 @@ exports.removeStudentFromClass = async (req, res) => {
 
         res.json({ message: 'Đã xóa học viên khỏi lớp thành công!' });
     } catch (error) {
-        res.status(500).json({ message: 'Lỗi server', error: error.message });
+        next(error);
     }
 };
 
@@ -243,7 +260,7 @@ exports.removeStudentFromClass = async (req, res) => {
 // ================================================================
 
 // GET /api/classes/my — Học viên xem các lớp mình đang học
-exports.getMyClasses = async (req, res) => {
+exports.getMyClasses = async (req, res, next) => {
     try {
         const fees = require('../tuition/access.js');
         const liveTypes = require('../enrollments/access.js').liveTypes;
@@ -272,7 +289,7 @@ exports.getMyClasses = async (req, res) => {
         res.set('Cache-Control', 'private, no-store');
         res.json({ total: safeClasses.length, classes: safeClasses, pendingEnrollments });
     } catch (error) {
-        res.status(500).json({ message: 'Lỗi server', error: error.message });
+        next(error);
     }
 };
 
@@ -281,7 +298,7 @@ exports.getMyClasses = async (req, res) => {
 // ================================================================
 
 // GET /api/classes/teaching — Giảng viên xem các lớp mình phụ trách
-exports.getTeacherClasses = async (req, res) => {
+exports.getTeacherClasses = async (req, res, next) => {
     try {
         // Tìm các lớp mà teacher = id người đang đăng nhập
         const classes = await Class.find({ teacher: req.user.id })
@@ -295,23 +312,24 @@ exports.getTeacherClasses = async (req, res) => {
             classes,
         });
     } catch (error) {
-        res.status(500).json({ message: 'Lỗi server', error: error.message });
+        next(error);
     }
 };
 
 // ==================== PUBLIC ====================
 
 // GET /api/classes/by-course/:courseId — Lấy danh sách lớp theo khóa học (public)
-exports.getClassesByCourse = async (req, res) => {
+exports.getClassesByCourse = async (req, res, next) => {
     try {
         const classes = await Class.find({ 
             course: req.params.courseId,
             mode: { $ne: 'online' },
             status: { $in: ['active', 'upcoming'] } // Chỉ lấy lớp đang hoạt động/sắp mở
         })
-        .populate('teacher', 'name email')
+        .select('name mode schedule status course teacher maxStudents students')
+        .populate('teacher', 'name')
         .populate('course', 'title')
-        .populate('students', 'name');
+        .lean();
 
         res.json({ total: classes.length, classes: classes.map(item => ({
             _id: item._id, name: item.name, mode: item.mode, schedule: item.schedule, status: item.status,
@@ -321,6 +339,6 @@ exports.getClassesByCourse = async (req, res) => {
             remainingSeats: Math.max(0, item.maxStudents - item.students.length),
         })) });
     } catch (error) {
-        res.status(500).json({ message: 'Lỗi server', error: error.message });
+        next(error);
     }
 };

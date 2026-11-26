@@ -15,10 +15,28 @@ module.exports = async function ({ send, evaluate, view, wait, click, clickLabel
     await evaluate('localStorage.removeItem("token");localStorage.removeItem("user");window.__cartFixture.removeItem("guitar-center-cart")');
     await view('/'); await settle();
     await evaluate('window.motionHeader = document.querySelector("header"); true');
-    await go('header nav a[href="/courses"]');
-    assert.equal(await evaluate('document.querySelector("header") === window.motionHeader'), true, 'Public navigation stays mounted');
-    assert.ok(await evaluate('document.querySelector("[data-page-transition]").getAnimations().some(a => a.playState === "running")'), 'New route should animate');
-    await wait('document.querySelectorAll(".interactive-card").length >= 2'); await settle();
+    // Observe animation creation across the lazy-route suspension. Sampling only
+    // after two frames can miss a finished/cancelled animation or run before the
+    // new chunk has loaded. The observer delegates unchanged to the native API.
+    await evaluate(`window.motionEntries = []; window.motionNativeAnimate = Element.prototype.animate;
+      Element.prototype.animate = function(frames, options) {
+        const animation = window.motionNativeAnimate.call(this, frames, options);
+        if (this.matches('[data-page-transition]')) window.motionEntries.push({ frames, duration: animation.effect.getTiming().duration });
+        return animation;
+      }; true`);
+    let entries;
+    try {
+        await go('header nav a[href="/courses"]');
+        await wait('location.pathname === "/courses" && document.querySelector("h1")?.textContent === "Tất cả khóa học"');
+        await wait('document.querySelectorAll(".interactive-card").length >= 2');
+        assert.equal(await evaluate('document.querySelector("header") === window.motionHeader'), true, 'Public navigation stays mounted');
+        entries = await evaluate('window.motionEntries');
+    } finally {
+        await evaluate('Element.prototype.animate = window.motionNativeAnimate; delete window.motionNativeAnimate; delete window.motionEntries; true');
+    }
+    assert.ok(entries.length > 0, 'New route should create an entry animation');
+    assert.ok(entries.every(entry => entry.duration > 0 && entry.frames[0].opacity < entry.frames.at(-1).opacity), 'Route entry visibly fades in');
+    await settle();
     assert.equal(await evaluate('getComputedStyle(document.querySelector("[data-page-transition]")).transform'), 'none');
     await fill('input[type=search]', 'Guitar');
     assert.equal(await evaluate('document.querySelector("[data-page-transition]").getAnimations().length'), 0, 'Typing must not replay the route animation');

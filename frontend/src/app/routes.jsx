@@ -1,38 +1,38 @@
 import { lazy } from 'react';
 import { Routes, Route, Navigate, useSearchParams } from 'react-router-dom';
-import Cart from '../features/cart/pages/Cart.jsx';
+const Cart = lazy(() => import('../features/cart/pages/Cart.jsx'));
 import { ProtectedRoute } from '../features/auth/components/ProtectedRoute.jsx';
 import PublicLayout from '../components/layout/PublicShell.jsx';
-import DashboardLayout from '../components/layout/DashboardLayout.jsx';
+const DashboardLayout = lazy(() => import('../components/layout/DashboardLayout.jsx'));
 import LearningRoute from '../features/auth/components/LearningRoute.jsx';
-import Contact from '../features/contacts/pages/Contact.jsx';
-import ActivateCourse from '../features/enrollments/pages/ActivateCourse.jsx';
+const Contact = lazy(() => import('../features/contacts/pages/Contact.jsx'));
+const ActivateCourse = lazy(() => import('../features/enrollments/pages/ActivateCourse.jsx'));
 const ManageContacts = lazy(() => import('../features/contacts/pages/ManageContacts.jsx'));
 const AboutUs = lazy(() => import('../features/about/pages/AboutUs.jsx'));
 const ManageAbout = lazy(() => import('../features/about/pages/ManageAbout.jsx'));
 
 // Public
 import Home from '../features/home/pages/Home.jsx';
-import CourseList from '../features/courses/pages/CourseList.jsx';
-import CourseDetail from '../features/courses/pages/CourseDetail.jsx';
-import TabShop from '../features/tabs/pages/TabShop.jsx';
-import TabOrder from '../features/tabs/pages/TabOrder.jsx';
+const CourseList = lazy(() => import('../features/courses/pages/CourseList.jsx'));
+const CourseDetail = lazy(() => import('../features/courses/pages/CourseDetail.jsx'));
+const TabShop = lazy(() => import('../features/tabs/pages/TabShop.jsx'));
+const TabOrder = lazy(() => import('../features/tabs/pages/TabOrder.jsx'));
 const ManageTabs = lazy(() => import('../features/tabs/pages/ManageTabs.jsx'));
 
 // Auth
-import Login from '../features/auth/pages/Login.jsx';
-import Register from '../features/auth/pages/Register.jsx';
-import AccountRecovery from '../features/auth/pages/AccountRecovery.jsx';
+const Login = lazy(() => import('../features/auth/pages/Login.jsx'));
+const Register = lazy(() => import('../features/auth/pages/Register.jsx'));
+const AccountRecovery = lazy(() => import('../features/auth/pages/AccountRecovery.jsx'));
 
 // Dashboard
-import Dashboard from '../features/dashboard/pages/Dashboard.jsx';
-import Profile from '../features/users/pages/Profile.jsx';
+const Dashboard = lazy(() => import('../features/dashboard/pages/Dashboard.jsx'));
+const Profile = lazy(() => import('../features/users/pages/Profile.jsx'));
 
 // Student
 const MyClasses = lazy(() => import('../features/classes/pages/MyClasses.jsx'));
-import StudentAssignments from '../features/assignments/pages/StudentAssignments.jsx';
-import MaterialLibrary from '../features/materials/pages/MaterialLibrary.jsx';
-import OrderHistory from '../features/payments/pages/OrderHistory.jsx';
+const StudentAssignments = lazy(() => import('../features/assignments/pages/StudentAssignments.jsx'));
+const MaterialLibrary = lazy(() => import('../features/materials/pages/MaterialLibrary.jsx'));
+const OrderHistory = lazy(() => import('../features/payments/pages/OrderHistory.jsx'));
 
 // Admin
 const ManageUsers = lazy(() => import('../features/users/pages/ManageUsers.jsx'));
@@ -47,12 +47,13 @@ const SelfStudyLectures = lazy(() => import('../features/lectures/pages/SelfStud
 const MonthlyFees = lazy(() => import('../features/tuition/pages/MonthlyFees.jsx'));
 
 const EnrollmentManage = lazy(() => import('../features/enrollments/pages/Registrations.jsx'));
-import Messages, { LegacyConsultationRedirect } from '../features/chat/pages/Messages.jsx';
-import Messenger from '../features/chat/pages/Messenger.jsx';
+const Messages = lazy(() => import('../features/chat/pages/Messages.jsx'));
+const LegacyConsultationRedirect = lazy(() => import('../features/chat/pages/Messages.jsx').then(module => ({ default: module.LegacyConsultationRedirect })));
+const Messenger = lazy(() => import('../features/chat/pages/Messenger.jsx'));
 
 // Teacher
-import TeacherClasses from '../features/classes/pages/TeacherClasses.jsx';
-import TeacherAssignments from '../features/assignments/pages/TeacherAssignments.jsx';
+const TeacherClasses = lazy(() => import('../features/classes/pages/TeacherClasses.jsx'));
+const TeacherAssignments = lazy(() => import('../features/assignments/pages/TeacherAssignments.jsx'));
 
 // Student
 

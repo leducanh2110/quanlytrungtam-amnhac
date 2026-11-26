@@ -7,7 +7,7 @@ const Class = require('../classes/model.js');
 // POST /api/assignments
 // Quyền: admin, teacher
 // ================================================================
-exports.createAssignment = async (req, res) => {
+exports.createAssignment = async (req, res, next) => {
     try {
         const { class: classId, title, description, dueDate, attachmentLinks } = req.body;
 
@@ -52,7 +52,7 @@ exports.createAssignment = async (req, res) => {
             assignment: populated,
         });
     } catch (error) {
-        res.status(500).json({ message: 'Lỗi server', error: error.message });
+        next(error);
     }
 };
 
@@ -61,7 +61,7 @@ exports.createAssignment = async (req, res) => {
 // GET /api/assignments/class/:classId
 // Quyền: tất cả (đã login)
 // ================================================================
-exports.getAssignmentsByClass = async (req, res) => {
+exports.getAssignmentsByClass = async (req, res, next) => {
     try {
         if (!await requireClassAccess(req, res, req.params.classId)) return;
         const assignments = await Assignment.find({ class: req.params.classId })
@@ -74,7 +74,7 @@ exports.getAssignmentsByClass = async (req, res) => {
             assignments,
         });
     } catch (error) {
-        res.status(500).json({ message: 'Lỗi server', error: error.message });
+        next(error);
     }
 };
 
@@ -83,7 +83,7 @@ exports.getAssignmentsByClass = async (req, res) => {
 // GET /api/assignments/:id
 // Quyền: tất cả (đã login)
 // ================================================================
-exports.getAssignmentById = async (req, res) => {
+exports.getAssignmentById = async (req, res, next) => {
     try {
         const assignment = await Assignment.findById(req.params.id)
             .populate('class', 'name students teacher')
@@ -96,7 +96,7 @@ exports.getAssignmentById = async (req, res) => {
         if (!await requireClassAccess(req, res, assignment.class?._id)) return;
         res.json(assignment);
     } catch (error) {
-        res.status(500).json({ message: 'Lỗi server', error: error.message });
+        next(error);
     }
 };
 
@@ -105,7 +105,7 @@ exports.getAssignmentById = async (req, res) => {
 // PUT /api/assignments/:id
 // Quyền: admin, teacher (GV của lớp đó)
 // ================================================================
-exports.updateAssignment = async (req, res) => {
+exports.updateAssignment = async (req, res, next) => {
     try {
         const { title, description, dueDate, attachmentLinks, status } = req.body;
 
@@ -132,7 +132,7 @@ exports.updateAssignment = async (req, res) => {
             assignment: updatedAssignment,
         });
     } catch (error) {
-        res.status(500).json({ message: 'Lỗi server', error: error.message });
+        next(error);
     }
 };
 
@@ -141,7 +141,7 @@ exports.updateAssignment = async (req, res) => {
 // DELETE /api/assignments/:id
 // Quyền: admin, teacher (GV tạo bài đó)
 // ================================================================
-exports.deleteAssignment = async (req, res) => {
+exports.deleteAssignment = async (req, res, next) => {
     try {
         const assignment = await Assignment.findById(req.params.id);
         if (!assignment) {
@@ -158,7 +158,7 @@ exports.deleteAssignment = async (req, res) => {
 
         res.json({ message: 'Xóa bài tập thành công!' });
     } catch (error) {
-        res.status(500).json({ message: 'Lỗi server', error: error.message });
+        next(error);
     }
 };
 
@@ -168,7 +168,7 @@ exports.deleteAssignment = async (req, res) => {
 // Quyền: student (đã login)
 // Tìm tất cả lớp mà học viên đang học → lấy bài tập của các lớp đó
 // ================================================================
-exports.getMyAssignments = async (req, res) => {
+exports.getMyAssignments = async (req, res, next) => {
     try {
         // Tìm các lớp mà học viên đang có mặt
         const activated = await require('../enrollments/model.js').find({ student: req.user.id,
@@ -190,6 +190,6 @@ exports.getMyAssignments = async (req, res) => {
             assignments,
         });
     } catch (error) {
-        res.status(500).json({ message: 'Lỗi server', error: error.message });
+        next(error);
     }
 };

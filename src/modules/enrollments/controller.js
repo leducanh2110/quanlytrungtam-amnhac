@@ -9,7 +9,7 @@ exports.enrollCourse = (req, res) => {
 };
 
 // Admin xem list
-exports.getEnrollments = async (req, res) => {
+exports.getEnrollments = async (req, res, next) => {
     try {
         const list = await Enrollment.find()
             .populate('course', 'title')
@@ -19,12 +19,12 @@ exports.getEnrollments = async (req, res) => {
             .sort({ createdAt: -1 });
         res.json(list);
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        next(error);
     }
 };
 
 // Học viên xem danh sách đăng ký của mình
-exports.getMyEnrollments = async (req, res) => {
+exports.getMyEnrollments = async (req, res, next) => {
     try {
         const enrollments = await Enrollment.find({ student: req.user.id })
             .populate('course', 'title price duration thumbnail')
@@ -34,7 +34,7 @@ exports.getMyEnrollments = async (req, res) => {
 
         res.status(200).json(enrollments);
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        next(error);
     }
 };
 
@@ -43,7 +43,7 @@ exports.getMyEnrollments = async (req, res) => {
 // ==========================================================
 
 // 1. Học viên gửi yêu cầu đăng ký (Online/Offline) kèm minh chứng
-exports.requestEnrollment = async (req, res) => {
+exports.requestEnrollment = async (req, res, next) => {
     try {
         const { courseId, type, classId, teacherId, preferredTime } = req.body;
         const studentId = req.user.id;
@@ -120,12 +120,12 @@ exports.requestEnrollment = async (req, res) => {
 
         res.status(201).json({ message: 'Yêu cầu đăng ký đã được gửi. Vui lòng chờ Admin duyệt!' });
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        next(error);
     }
 };
 
 // 2. Admin duyệt đăng ký
-exports.approveEnrollment = async (req, res) => {
+exports.approveEnrollment = async (req, res, next) => {
     try {
         const { id } = req.params;
         const enrollment = await Enrollment.findById(id);
@@ -172,12 +172,12 @@ exports.approveEnrollment = async (req, res) => {
 
         res.status(200).json({ message: 'Đã duyệt yêu cầu đăng ký!' });
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        next(error);
     }
 };
 
 // 3. Admin từ chối đăng ký
-exports.rejectEnrollment = async (req, res) => {
+exports.rejectEnrollment = async (req, res, next) => {
     try {
         const { id } = req.params;
         const { reason } = req.body;
@@ -209,6 +209,6 @@ exports.rejectEnrollment = async (req, res) => {
 
         res.status(200).json({ message: 'Đã từ chối yêu cầu đăng ký!' });
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        next(error);
     }
 };

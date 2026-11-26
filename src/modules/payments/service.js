@@ -20,6 +20,7 @@ const paymentConfig = () => {
         const details = missing.map(group => `${group.name} (${group.keys.join(', ')})`).join('; ');
         const error = new Error(`Thanh toán chưa sẵn sàng: thiếu cấu hình ${details}. Vui lòng liên hệ admin.`);
         error.status = 503;
+        error.expose = true;
         throw error;
     }
     const config = {
@@ -31,19 +32,20 @@ const paymentConfig = () => {
 };
 
 const serializeCheckout = order => ({
-    _id: order._id, enrollment: order.enrollment, amount: order.amount,
+    _id: order._id, enrollment: order.enrollment || order.cancelledEnrollment, amount: order.amount,
     originalAmount: order.originalAmount ?? order.amount, discountAmount: order.discountAmount || 0,
     couponCode: order.couponCode,
     kind: order.kind, enrollments: order.enrollments,
     ready: order.ready !== false,
     lineItems: order.lineItems?.length ? order.lineItems : order.kind === 'digital' ? tabPurchases.publicItems(order) : order.lineItems,
-    reference: order.reference, status: order.status, paidAt: order.paidAt,
+    reference: order.reference, status: require('./expiry.js').expired(order) ? 'cancelled' : order.status, paidAt: order.paidAt,
+    cancelledAt: order.cancelledAt, cancellationReason: order.cancellationReason,
     emailSentAt: order.emailSentAt, accountNumber: order.accountNumber,
     emailDeliveryState: order.emailDeliveryState, emailWarnings: order.emailWarnings,
     bank: order.bank, accountName: order.accountName,
-    expiresAt: order.expiresAt,
-    paymentState: order.ready === false ? 'preparing' : order.status === 'paid' ? 'paid' : order.expiresAt && new Date(order.expiresAt) <= new Date() ? 'expired' : 'pending',
-    qrUrl: order.ready !== false && !order.preparationAbandonedAt && order.status === 'pending' && order.amount > 0 && (!order.expiresAt || new Date(order.expiresAt) > new Date())
+    expiresAt: require('./expiry.js').deadline(order),
+    paymentState: order.ready === false ? 'preparing' : order.status === 'paid' ? 'paid' : order.status === 'cancelled' || require('./expiry.js').expired(order) ? 'cancelled' : 'pending',
+    qrUrl: order.ready !== false && !order.preparationAbandonedAt && order.status === 'pending' && order.amount > 0 && !require('./expiry.js').expired(order)
         ? `https://vietqr.app/img?${new URLSearchParams({ acc: order.accountNumber,
             bank: order.bank, amount: String(order.amount), des: order.reference })}` : null,
 });
@@ -131,7 +133,7 @@ const runMaintenance = async (stopping = () => false) => {
         if (running || stopping()) return { busy: true };
         running = true;
         try {
-            for (const job of [() => require('./preparation.js').recover(), () => require('./coupons.js').expire(),
+            for (const job of [() => require('./expiry.js').maintain(), () => require('./preparation.js').recover(), () => require('./coupons.js').expire(),
                 () => require('./transactions.js').retryPending(), () => require('./reconciliation.js').sync()]) {
                 if (stopping()) break;
                 try { await job(); } catch { console.error('Payment maintenance deferred; durable state retained.'); }

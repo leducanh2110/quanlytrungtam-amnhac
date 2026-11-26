@@ -16,9 +16,9 @@ function LectureRoom({ courseId, back }) {
   const [progressOverride, setProgressOverride] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const fetchContent = useCallback(async () => {
-    const { data } = await lectureService.content(courseId);
-    const progress = await progressService.getProgress(data.enrollmentId);
+  const fetchContent = useCallback(async config => {
+    const { data } = await lectureService.content(courseId, config);
+    const progress = await progressService.getProgress(data.enrollmentId, config);
     return { data: { ...data, progress: progress.data } };
   }, [courseId]);
   const result = useRemoteData(`${courseId}:${revision}`, fetchContent);

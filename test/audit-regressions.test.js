@@ -9,7 +9,7 @@ const User = require('../src/modules/users/model.js');
 const Class = require('../src/modules/classes/model.js');
 const Material = require('../src/modules/materials/model.js');
 const id = 'a'.repeat(24), other = 'b'.repeat(24);
-const query = value => ({ select() { return this; }, populate() { return this; }, sort() { return this; }, then(a, b) { return Promise.resolve(value).then(a, b); } });
+const query = value => ({ select() { return this; }, populate() { return this; }, sort() { return this; }, lean() { return this; }, then(a, b) { return Promise.resolve(value).then(a, b); } });
 const response = () => ({ code: 200, status(code) { this.code = code; return this; }, json(data) { this.data = data; return this; }, set() { return this; } });
 afterEach(() => mock.restoreAll());
 

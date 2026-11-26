@@ -22,7 +22,7 @@ const metrics = [
 export default function DashboardOverview() {
   const [year, setYear] = useState(() => Number(new Intl.DateTimeFormat('en', { year: 'numeric', timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date())));
   const [revision, setRevision] = useState(0);
-  const fetchStats = useCallback(() => dashboardService.get(year), [year]);
+  const fetchStats = useCallback(config => dashboardService.get(year, config), [year]);
   const result = useRemoteData(JSON.stringify([year, revision]), fetchStats, true, 'Không thể tải thống kê. Vui lòng thử lại.');
   const { data, loading, error } = result;
   const refresh = () => setRevision(value => value + 1);

@@ -46,6 +46,7 @@ exports.createCourse = endpoint(async (req, res) => {
 });
 
 exports.getAllCourses = endpoint(async (req, res) => {
+    const pagination = require('../../shared/utils/pagination.js'), paging = pagination.parse(req.query);
     const { search, category, minPrice, maxPrice, sort } = req.query;
     const filter = {};
     if (search) {
@@ -60,9 +61,12 @@ exports.getAllCourses = endpoint(async (req, res) => {
         price_desc: { price: -1, _id: -1 },
         newest: { createdAt: -1, _id: -1 },
     };
-    const courses = await Course.find(filter).populate('category', 'name slug')
-        .sort(sortOptions[sort] || sortOptions.newest);
-    res.json(await teachers.resolve(courses, 'teacherName'));
+    const optionsOnly = req.query.view === 'options';
+    const query = Course.find(filter).sort(sortOptions[sort] || sortOptions.newest);
+    if (optionsOnly) query.select('title'); else query.populate('category', 'name slug');
+    const [courses, total] = await Promise.all([pagination.apply(query, paging).lean(), paging ? Course.countDocuments(filter) : null]);
+    const resolved = optionsOnly ? courses : await teachers.resolve(courses, 'teacherName');
+    res.json(paging ? { courses: resolved, total, ...pagination.info(paging, total) } : resolved);
 });
 
 exports.getCourseById = endpoint(async (req, res) => {

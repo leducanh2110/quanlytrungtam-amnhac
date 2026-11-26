@@ -1,6 +1,6 @@
 import api from '../../../lib/http.js';
 export const submissionService = {
-  getMy: () => api.get('/submissions/my'),
+  getMy: config => api.get('/submissions/my', config),
   getByAssignment: (assignmentId) => api.get(`/submissions/assignment/${assignmentId}`),
   submit: (data) => api.post('/submissions', data),
   update: (id, data) => api.put(`/submissions/${id}`, data),

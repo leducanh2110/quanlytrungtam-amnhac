@@ -1,11 +1,11 @@
 import axios from 'axios';
 import api from '../../../lib/http.js';
 
-const publicClient = axios.create({ baseURL: '/api/about' });
+const publicClient = axios.create({ baseURL: '/api/about', timeout: 60000 });
 const fields = { photos: ['caption', 'order', 'isVisible'], instructors: ['teacherId', 'specialty', 'biography', 'order', 'isVisible'] };
 export const aboutService = {
-  get: () => publicClient.get('/'),
-  admin: () => api.get('/about/admin'),
+  get: config => publicClient.get('/', config),
+  admin: config => api.get('/about/admin', config),
   settings: data => api.put('/about/admin', data),
   save: (type, id, values, image) => {
     const data = Object.fromEntries(fields[type].filter(key => values[key] !== undefined).map(key => [key, values[key]]));
@@ -15,7 +15,7 @@ export const aboutService = {
     const form = new FormData();
     for (const [key, value] of Object.entries(data)) form.append(key, String(value));
     form.append('image', image);
-    return api[method](url, form, { headers: { 'Content-Type': 'multipart/form-data' } });
+    return api[method](url, form, { timeout: 0, headers: { 'Content-Type': 'multipart/form-data' } });
   },
   remove: (type, id) => api.delete(`/about/admin/${type}/${id}`),
 };

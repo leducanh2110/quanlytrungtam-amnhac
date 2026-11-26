@@ -9,19 +9,19 @@ const Assignment = require('../assignments/model.js');
 // ==================== HỌC VIÊN / GIẢNG VIÊN ====================
 
 // GET /api/users/profile — Xem thông tin của chính mình
-exports.getProfile = async (req, res) => {
+exports.getProfile = async (req, res, next) => {
     try {
         // req.user.id được lấy từ JWT token sau khi qua middleware protect
         const user = await User.findById(req.user.id).select('-password'); // không trả về password
         if (!user) return res.status(404).json({ message: 'Không tìm thấy người dùng!' });
         res.json(user);
     } catch (error) {
-        res.status(500).json({ message: 'Lỗi server', error: error.message });
+        next(error);
     }
 };
 
 // PUT /api/users/profile — Cập nhật thông tin cá nhân
-exports.updateProfile = async (req, res) => {
+exports.updateProfile = async (req, res, next) => {
     try {
         const { name, phoneNumber, avatar } = req.body;
 
@@ -34,7 +34,7 @@ exports.updateProfile = async (req, res) => {
 
         res.json({ message: 'Cập nhật thành công!', user: updated });
     } catch (error) {
-        res.status(500).json({ message: 'Lỗi server', error: error.message });
+        next(error);
     }
 };
 
@@ -45,8 +45,9 @@ exports.changePassword = require('../auth/passwords.js').change;
 
 // GET /api/users — Lấy danh sách tất cả users (có thể lọc theo role)
 // Ví dụ: GET /api/users?role=student hoặc GET /api/users?role=teacher
-exports.getAllUsers = async (req, res) => {
+exports.getAllUsers = async (req, res, next) => {
     try {
+        const pagination = require('../../shared/utils/pagination.js'), paging = pagination.parse(req.query);
         const { role, search } = req.query;
 
         // Xây dựng filter linh hoạt
@@ -57,9 +58,12 @@ exports.getAllUsers = async (req, res) => {
             filter.$or = ['name', 'email', 'phoneNumber'].map(field => ({ [field]: { $regex: literal, $options: 'i' } }));
         }
 
-        const users = await User.find(filter)
-            .select('name email role phoneNumber avatar createdAt')
-            .sort({ createdAt: -1 }).lean();
+        const optionsOnly = req.query.view === 'options';
+        const query = User.find(filter)
+            .select(optionsOnly ? 'name email role' : 'name email role phoneNumber avatar createdAt')
+            .sort({ createdAt: -1, _id: -1 });
+        const [users, total] = await Promise.all([pagination.apply(query, paging).lean(), paging ? User.countDocuments(filter) : null]);
+        if (optionsOnly) { res.set('Cache-Control', 'no-store'); return res.json({ users, total: total ?? users.length, ...pagination.info(paging, total) }); }
         const studentIds = users.filter(user => user.role === 'student').map(user => user._id);
         const summaries = await require('./learning-summary.js')(studentIds);
         const grouped = users.map(user => {
@@ -71,14 +75,14 @@ exports.getAllUsers = async (req, res) => {
         });
 
         res.set('Cache-Control', 'no-store');
-        res.json({ total: grouped.length, users: grouped });
+        res.json({ total: total ?? grouped.length, users: grouped, ...pagination.info(paging, total) });
     } catch (error) {
-        res.status(500).json({ message: 'Lỗi server', error: error.message });
+        next(error);
     }
 };
 
 // POST /api/users — Admin tạo user mới
-exports.createUser = async (req, res) => {
+exports.createUser = async (req, res, next) => {
     try {
         const { name, email, password, role, phoneNumber } = req.body;
 
@@ -110,7 +114,7 @@ exports.createUser = async (req, res) => {
         const created = await User.findById(newUser._id).select('-password');
         res.status(201).json({ message: 'Tạo người dùng thành công!', user: created });
     } catch (error) {
-        res.status(500).json({ message: 'Lỗi server', error: error.message });
+        next(error);
     }
 };
 
@@ -169,18 +173,18 @@ exports.updateUserByAdmin = async (req, res, next) => {
 };
 
 // GET /api/users/:id — Xem chi tiết một user (admin)
-exports.getUserById = async (req, res) => {
+exports.getUserById = async (req, res, next) => {
     try {
         const user = await User.findById(req.params.id).select('-password');
         if (!user) return res.status(404).json({ message: 'Không tìm thấy người dùng!' });
         res.json(user);
     } catch (error) {
-        res.status(500).json({ message: 'Lỗi server', error: error.message });
+        next(error);
     }
 };
 
 // PUT /api/users/:id/role — Admin đổi role của user
-exports.changeRole = async (req, res) => {
+exports.changeRole = async (req, res, next) => {
     try {
         const { role } = req.body;
         const validRoles = ['student', 'teacher', 'admin'];
@@ -202,12 +206,12 @@ exports.changeRole = async (req, res) => {
 
         res.json({ message: `Đã cập nhật role thành ${role}!`, user });
     } catch (error) {
-        res.status(500).json({ message: 'Lỗi server', error: error.message });
+        next(error);
     }
 };
 
 // DELETE /api/users/:id — Admin xóa user
-exports.deleteUser = async (req, res) => {
+exports.deleteUser = async (req, res, next) => {
     try {
         // Không cho phép admin tự xóa chính mình (dùng .toString() để so sánh đúng type)
         if (req.params.id.toString() === req.user.id.toString()) {
@@ -245,7 +249,7 @@ exports.deleteUser = async (req, res) => {
 
         res.json({ message: 'Xóa người dùng thành công!' });
     } catch (error) {
-        res.status(500).json({ message: 'Lỗi server', error: error.message });
+        next(error);
     }
 };
 

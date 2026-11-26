@@ -12,7 +12,7 @@ import CourseTrialManager from '../../courses/components/CourseTrialManager.jsx'
 function CurriculumEditor({ courseId, onBusyChange, disabled }) {
   const [revision, setRevision] = useState(0);
   const [override, setOverride] = useState(null);
-  const fetchContent = useCallback(() => lectureService.adminContent(courseId), [courseId]);
+  const fetchContent = useCallback(config => lectureService.adminContent(courseId, config), [courseId]);
   const result = useRemoteData(`${courseId}:${revision}`, fetchContent);
   const content = override || result.data;
   const [saving, setBusy] = useState(false);
@@ -98,7 +98,7 @@ export default function ManageLectures() {
   const [params, setParams] = useSearchParams();
   const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0);
-  const fetchCourses = useCallback(() => courseService.getAll(), []);
+  const fetchCourses = useCallback(config => courseService.getAll(undefined, config), []);
   const result = useRemoteData(String(revision), fetchCourses);
   const courses = (result.data || []).filter(course => course.onlineFormats?.includes('self_paced'));
   const courseId = params.get('course') || '';

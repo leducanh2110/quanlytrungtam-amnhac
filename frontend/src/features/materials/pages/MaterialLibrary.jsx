@@ -1,9 +1,8 @@
+import useMaterials from '../hooks/useMaterials.js';
+import Pagination from '../../../components/Pagination.jsx';
 import PageHeader from '../../../components/layout/PageHeader.jsx';
-import { useState, useEffect } from 'react';
 import { Card, Badge, Button, Input } from '../../../components/ui/index.jsx';
-import { materialService } from '../api/material.js';
 import { FileText, Music, Video, List, Search } from 'lucide-react';
-import { matchesSearch } from '../../../utils/search.js';
 import MaterialActions from '../components/MaterialActions.jsx';
 
 const categoryIcons = {
@@ -25,30 +24,10 @@ const categoryLabels = {
 };
 
 export default function MaterialLibrary() {
-  const [materials, setMaterials] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState('all');
-  const [search, setSearch] = useState('');
-  const [loadError, setLoadError] = useState('');
-
-  const loadData = async () => {
-    setLoading(true); setLoadError('');
-    try {
-      const res = await materialService.getAll();
-      setMaterials(res.data.materials || res.data || []);
-    } catch (err) {
-      setLoadError(err.response?.data?.message || 'Không thể tải tài liệu. Vui lòng thử lại.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => { loadData(); }, []);
-
-  const filteredMaterials = materials.filter(material => (filter === 'all' || material.category === filter) && matchesSearch([
-    material.title, material.description, material.originalName, material.course?.title,
-    material.uploadedBy?.name, ...(material.tags || []),
-  ], search));
+  const { materials, total, totalPages, page, setPage, loading, error: loadError, search, setSearch, category, setCategory, reload: loadData } = useMaterials();
+  const filter = category || 'all';
+  const setFilter = value => setCategory(value === 'all' ? '' : value);
+  const filteredMaterials = materials;
 
   return (
     <div>
@@ -62,7 +41,7 @@ export default function MaterialLibrary() {
         <button
           onClick={() => setFilter('all')}
           aria-pressed={filter === 'all'}
-          className={`px-4 py-2 rounded-md text-sm font-medium whitespace-nowrap transition-colors ${filter === 'all' ? 'bg-primary text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}
+          className={`px-4 py-2 min-h-11 rounded-md text-sm font-medium whitespace-nowrap transition-colors ${filter === 'all' ? 'bg-primary text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}
         >
           Tất cả
         </button>
@@ -71,7 +50,7 @@ export default function MaterialLibrary() {
             key={key}
             onClick={() => setFilter(key)}
             aria-pressed={filter === key}
-            className={`px-4 py-2 rounded-md text-sm font-medium whitespace-nowrap transition-colors ${filter === key ? 'bg-primary text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}
+            className={`px-4 py-2 min-h-11 rounded-md text-sm font-medium whitespace-nowrap transition-colors ${filter === key ? 'bg-primary text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}
           >
             {label}
           </button>
@@ -79,14 +58,14 @@ export default function MaterialLibrary() {
       </div>
 
       {loadError ? <div role="alert" className="bg-red-50 text-red-700 rounded-xl p-4"><p>{loadError}</p><Button className="mt-3" variant="secondary" onClick={loadData}>Tải lại tài liệu</Button></div> : loading ? (
-        <div className="text-center py-10 opacity-50">Đang tải tài liệu...</div>
+        <div role="status" aria-busy="true" className="text-center py-10 text-slate-500">Đang tải tài liệu...</div>
       ) : filteredMaterials.length === 0 ? (
         <div className="text-center py-12 bg-gray-50 rounded-xl border border-dashed border-gray-200">
            <FileText className="w-12 h-12 text-gray-300 mx-auto mb-3" />
            <p className="text-gray-500">{search.trim() ? 'Không tìm thấy tài liệu phù hợp trong danh mục này.' : 'Chưa có tài liệu nào trong danh mục này.'}</p>
         </div>
       ) : (
-        <div><p role="status" className="text-sm text-slate-500 mb-3">Tìm thấy {filteredMaterials.length}/{materials.length} tài liệu</p><div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div><p role="status" className="text-sm text-slate-500 mb-3">Hiển thị {filteredMaterials.length} trong tổng {total} tài liệu</p><div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {filteredMaterials.map((mat) => (
             <Card key={mat._id} className="hover:shadow-none transition-shadow group flex flex-col h-full">
               <div className="flex items-start gap-4 p-5 flex-1">
@@ -115,6 +94,7 @@ export default function MaterialLibrary() {
           ))}
         </div></div>
       )}
+      <Pagination page={page} totalPages={totalPages} total={total} loading={loading} onChange={setPage} />
     </div>
   );
 }

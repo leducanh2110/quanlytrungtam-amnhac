@@ -6,13 +6,13 @@ export default function useRemoteData(key, fetcher, enabled = true, fallback = '
   const [snapshot, setSnapshot] = useState({ key: null, data: null, error: '' });
   useEffect(() => {
     if (!enabled) return;
-    let active = true;
-    Promise.resolve().then(fetcher).then(response => {
-      if (active) setSnapshot({ key, data: response.data, error: '' });
+    const controller = new AbortController();
+    Promise.resolve().then(() => fetcher({ signal: controller.signal })).then(response => {
+      if (!controller.signal.aborted) setSnapshot({ key, data: response.data, error: '' });
     }).catch(error => {
-      if (active) setSnapshot({ key, data: null, error: error.response?.data?.message || fallback });
+      if (!controller.signal.aborted && error.code !== 'ERR_CANCELED') setSnapshot({ key, data: null, error: error.response?.data?.message || fallback });
     });
-    return () => { active = false; };
+    return () => controller.abort();
   }, [key, fetcher, enabled, fallback]);
   return { data: enabled && snapshot.key === key ? snapshot.data : null, loading: enabled && snapshot.key !== key,
     error: enabled && snapshot.key === key ? snapshot.error : '' };

@@ -12,7 +12,7 @@ async function cleanRetired(order) {
 }
 
 async function prepare(input) {
-    if (input.ready !== false) return input;
+    if (input.ready !== false) return require('./expiry.js').expire(input);
     if (input.preparationAbandonedAt) throw fail(409, 'CHECKOUT_RETIRED', 'Đơn chưa tạo QR đã dừng. Vui lòng tạo lại thanh toán.');
     const token = randomUUID(), now = new Date();
     const order = await Checkout.findOneAndUpdate({ _id: input._id, ready: false, status: 'pending', preparationAbandonedAt: null,
@@ -27,7 +27,7 @@ async function prepare(input) {
     const owned = { _id: order._id, ready: false, preparationToken: token, preparationAbandonedAt: null };
     try {
         const ids = enrollmentIds(order);
-        const issued = await Checkout.exists({ _id: { $ne: order._id }, ready: { $ne: false }, preparationAbandonedAt: null,
+        const issued = await Checkout.exists({ _id: { $ne: order._id }, status: { $ne: 'cancelled' }, ready: { $ne: false }, preparationAbandonedAt: null,
             $or: [{ enrollment: { $in: ids } }, { enrollments: { $in: ids } }] });
         if (issued) throw fail(409, 'ENROLLMENT_RESERVED', 'Khóa học đã có đơn thanh toán. Vui lòng mở Lịch sử đơn hàng.');
         if (!await claims.claim(enrollmentIds(order), order._id, order.student)) {

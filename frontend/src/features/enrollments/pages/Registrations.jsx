@@ -1,8 +1,9 @@
 import PageHeader from '../../../components/layout/PageHeader.jsx';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { enrollmentService } from '../api/enrollment.js';
 import { onlineService } from '../api/online.js';
+import usePolling from '../../../hooks/usePolling.js';
 import { Button, Card, Table } from '../../../components/ui/index.jsx';
 
 const labels = { online_self_paced: 'Video & tài liệu', online_1v1: 'Online 1–1', online_group: 'Lớp online' };
@@ -12,14 +13,15 @@ export default function Registrations() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState('');
-  const load = useCallback(async () => {
+  const fetchRegistrations = useCallback(async config => {
     try {
-      const [payments, enrollments] = await Promise.all([onlineService.adminOrders(), enrollmentService.getAll()]);
+      const [payments, enrollments] = await Promise.all([onlineService.adminOrders(config), enrollmentService.getAll(config)]);
+      if (config.signal.aborted) return;
       setOrders(payments.data); setOffline(enrollments.data.filter(e => e.enrollmentType.startsWith('offline')));
-    } catch (err) { setError(err.response?.data?.message || 'Không thể tải đăng ký.'); }
-    finally { setLoading(false); }
+    } catch (err) { if (!config.signal.aborted) setError(err.response?.data?.message || 'Không thể tải đăng ký.'); }
+    finally { if (!config.signal.aborted) setLoading(false); }
   }, []);
-  useEffect(() => { load(); const timer = setInterval(load, 10000); return () => clearInterval(timer); }, [load]);
+  const load = usePolling(fetchRegistrations, { interval: 10000 });
   const review = async (id, approve) => {
     const reason = approve ? '' : window.prompt('Lý do từ chối đăng ký offline:');
     if (!approve && !reason?.trim()) return;

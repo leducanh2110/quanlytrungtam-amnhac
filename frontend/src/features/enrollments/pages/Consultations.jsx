@@ -5,6 +5,7 @@ import { useSearchParams, Link } from 'react-router-dom';
 import { onlineService } from '../api/online.js';
 import { classService } from '../../classes/api/class.js';
 import { Button, Card, Input, Select } from '../../../components/ui/index.jsx';
+import usePolling from '../../../hooks/usePolling.js';
 
 export default function Consultations() {
   const { isAdmin } = useAuth();
@@ -26,19 +27,21 @@ export default function Consultations() {
   const selection = useRef('');
   const requestedEnrollment = useRef(null);
   useEffect(() => { selection.current = selected; }, [selected]);
-  const load = useCallback(async () => {
+  const fetchThreads = useCallback(async (config = {}) => {
     try {
-      const { data } = await onlineService.conversations(); setThreads(data);
+      const { data } = await onlineService.conversations(config);
+      if (config.signal?.aborted) return;
+      setThreads(data);
       if (enrollmentId && requestedEnrollment.current !== enrollmentId) {
         const target = data.find(item => (item.enrollment?._id || item.enrollment) === enrollmentId);
         if (target) { requestedEnrollment.current = enrollmentId; setSelected(target._id); }
       }
-      if (selected) { const response = await onlineService.conversation(selected); if (selection.current === selected) setThread(response.data); }
+      if (selected) { const response = await onlineService.conversation(selected, config); if (!config.signal?.aborted && selection.current === selected) setThread(response.data); }
       setLoadError('');
-    } catch (err) { setLoadError(err.response?.data?.message || 'Không thể tải hội thoại.'); }
-    finally { setLoading(false); }
+    } catch (err) { if (!config.signal?.aborted) setLoadError(err.response?.data?.message || 'Không thể tải hội thoại.'); }
+    finally { if (!config.signal?.aborted) setLoading(false); }
   }, [selected, enrollmentId]);
-  useEffect(() => { load(); const timer = setInterval(load, 5000); return () => clearInterval(timer); }, [load]);
+  const load = usePolling(fetchThreads, { requestKey: `${selected}:${enrollmentId}` });
   useEffect(() => {
     if (!isAdmin) return;
     classService.getAll().then(res => setClasses(res.data.classes || []))

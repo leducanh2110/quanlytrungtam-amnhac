@@ -1,8 +1,8 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { MessageCircle, X } from 'lucide-react';
 import { useAuth } from '../../auth/context.js';
-import Messenger from '../pages/Messenger.jsx';
+const Messenger = lazy(() => import('../pages/Messenger.jsx'));
 
 export default function FloatingChat() {
   const { isAdmin } = useAuth();
@@ -34,7 +34,7 @@ export default function FloatingChat() {
           <div><h2 id={`${id}-title`} className="text-sm font-semibold">Nhắn tin với admin</h2><p className="text-xs text-slate-500 mt-0.5">DAT music center</p></div>
           <button type="button" aria-label="Đóng cửa sổ chat" onClick={close} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-surface-muted"><X size={20} /></button>
         </header>
-        <div className="flex-1 min-h-0"><Messenger embedded /></div>
+        <div className="flex-1 min-h-0"><Suspense fallback={<p role="status" className="p-4 text-sm text-slate-500">Đang mở trò chuyện...</p>}><Messenger embedded /></Suspense></div>
       </section>}
       <button ref={trigger} type="button" aria-label={open ? 'Thu gọn trò chuyện' : 'Mở chat với admin'} aria-expanded={open} aria-controls={id} onClick={() => open ? close() : setOpen(true)} title={open ? 'Thu gọn trò chuyện' : 'Nhắn tin với admin'} className={launcherClass}>{open ? <X size={25} strokeWidth={1.7} /> : <MessageCircle size={25} strokeWidth={1.7} />}</button>
     </>}

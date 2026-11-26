@@ -1,21 +1,16 @@
+import useRemoteData from '../../../hooks/useRemoteData.js';
+import Pagination from '../../../components/Pagination.jsx';
 import PageHeader from '../../../components/layout/PageHeader.jsx';
-import { useState, useEffect } from 'react';
+import { useCallback, useState, useEffect } from 'react';
 import { Table, Button, Badge, Modal, Input, Select, Card } from '../../../components/ui/index.jsx';
 import { classService } from '../api/class.js';
 import { courseService } from '../../courses/api/course.js';
 import { userService } from '../../users/api/user.js';
-import { useForm, useFieldArray } from 'react-hook-form';
+import { Controller, useForm, useFieldArray } from 'react-hook-form';
 import { Plus, Pencil, Trash2, Users, UserPlus, UserMinus, Search } from 'lucide-react';
-import { matchesSearch } from '../../../utils/search.js';
 
 export default function ManageClasses() {
-  const [classes, setClasses] = useState([]);
-  const [courses, setCourses] = useState([]);
-  const [teachers, setTeachers] = useState([]);
-  const [allStudents, setAllStudents] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [loadError, setLoadError] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -28,18 +23,26 @@ export default function ManageClasses() {
   const [addStudentId, setAddStudentId] = useState('');
   const [studentLoading, setStudentLoading] = useState(false);
 
-  const load = () => {
-    setLoading(true); setLoadError('');
-    Promise.all([classService.getAll(), courseService.getAll(), userService.getAll()])
-      .then(([clsRes, courseRes, userRes]) => {
-        setClasses(clsRes.data.classes || []);
-        setCourses(courseRes.data || []);
-        const users = userRes.data.users || userRes.data || [];
-        setTeachers(users.filter((u) => u.role === 'teacher'));
-        setAllStudents(users.filter((u) => u.role === 'student'));
-      }).catch(err => setLoadError(err.response?.data?.message || 'Không thể tải danh sách lớp học. Vui lòng thử lại.')).finally(() => setLoading(false));
-  };
-  useEffect(() => { load(); }, []);
+  const [query, setQuery] = useState(''), [page, setPage] = useState(1), [revision, setRevision] = useState(0), [optionRetry, setOptionRetry] = useState(0);
+  const load = () => setRevision(value => value + 1);
+  const fetchClasses = useCallback(async config => {
+    const response = await classService.getAll({ page, limit: 20, ...(query ? { search: query } : {}) }, config);
+    const lastPage = Math.max(1, response.data.totalPages ?? 1);
+    if (!config.signal.aborted && page > lastPage) setPage(current => current === page ? lastPage : current);
+    return response;
+  }, [query, page]);
+  const classResult = useRemoteData(JSON.stringify([query, page, revision]), fetchClasses);
+  const classes = classResult.data?.classes || [], total = classResult.data?.total ?? classes.length, totalPages = classResult.data?.totalPages ?? 1;
+  const loading = classResult.loading, loadError = classResult.error;
+  const fetchOptions = useCallback(async config => {
+    const [course, teacher] = await Promise.all([courseService.options(config), userService.options('teacher', config)]);
+    return { data: { courses: course.data.courses || course.data, teachers: teacher.data.users || [] } };
+  }, []);
+  const options = useRemoteData(`class-options:${optionRetry}`, fetchOptions, modalOpen);
+  const fetchStudents = useCallback(config => userService.options('student', config), []);
+  const studentOptions = useRemoteData(`class-students:${optionRetry}`, fetchStudents, studentModalOpen);
+  const courses = options.data?.courses || [], teachers = options.data?.teachers || [], allStudents = studentOptions.data?.users || [];
+  useEffect(() => { const timer = setTimeout(() => { setQuery(search.trim()); setPage(1); }, 300); return () => clearTimeout(timer); }, [search]);
 
   const openCreate = () => {
     setEditing(null);
@@ -111,7 +114,7 @@ export default function ManageClasses() {
   };
 
   const statusMap = { active: { label: 'Hoạt động', v: 'success' }, upcoming: { label: 'Sắp tới', v: 'warning' }, finished: { label: 'Kết thúc', v: 'default' } };
-  const filteredClasses = classes.filter(cls => matchesSearch([cls.name, cls.course?.title, cls.teacher?.name], search));
+  const filteredClasses = classes;
 
   // Get students NOT already in selected class
   const availableStudents = selectedClass
@@ -146,19 +149,23 @@ export default function ManageClasses() {
 
   return (
     <div>
-      <PageHeader title={<>Quản lý Lớp học</>} description={<>{classes.length} lớp</>} actions={<><Button onClick={openCreate} disabled={loading || !!loadError}><Plus className="w-4 h-4" /> Tạo lớp</Button></>} />
+      <PageHeader title={<>Quản lý Lớp học</>} description={<>{total} lớp</>} actions={<><Button onClick={openCreate} disabled={loading || !!loadError}><Plus className="w-4 h-4" /> Tạo lớp</Button></>} />
 
       <div className="bg-white border border-slate-200 rounded-lg p-4 sm:p-5 mb-5 flex flex-col sm:flex-row gap-4 sm:items-end">
         <Input label="Tìm kiếm lớp học" aria-label="Tìm kiếm lớp học" type="search" icon={Search} containerClassName="flex-1 min-w-0" maxLength={200} placeholder="Tên lớp, khóa học hoặc giảng viên..." value={search} onChange={e => setSearch(e.target.value)} />
         <Button variant="secondary" disabled={!search} onClick={() => setSearch('')}>Xóa tìm kiếm</Button>
       </div>
       {loadError ? <div role="alert" className="bg-red-50 text-red-700 rounded-xl p-4"><p>{loadError}</p><Button className="mt-3" variant="secondary" onClick={load}>Tải lại lớp học</Button></div> : <>
-        {!loading && <p role="status" className="text-sm text-slate-500 mb-3">Tìm thấy {filteredClasses.length}/{classes.length} lớp học</p>}
+        {!loading && <p role="status" className="text-sm text-slate-500 mb-3">Tìm thấy {total} lớp học</p>}
         <Table columns={columns} data={filteredClasses} loading={loading} emptyMessage={search.trim() ? 'Không tìm thấy lớp học phù hợp. Hãy thay đổi hoặc xóa tìm kiếm.' : 'Chưa có lớp học nào.'} />
       </>}
 
       {/* Modal Tạo / Sửa Lớp */}
+      <Pagination page={page} totalPages={totalPages} total={total} loading={loading} onChange={setPage} />
+
       <Modal isOpen={modalOpen} onClose={() => setModalOpen(false)} title={editing ? 'Sửa lớp học' : 'Tạo lớp học mới'}>
+        {options.loading && <p role="status" className="mb-3 text-sm text-slate-500">Đang tải khóa học và giảng viên...</p>}
+        {options.error && <div role="alert" className="mb-3 text-sm text-red-600"><p>{options.error}</p><Button variant="secondary" size="sm" onClick={() => setOptionRetry(value => value + 1)}>Tải lại lựa chọn</Button></div>}
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           <Input label="Tên lớp *" error={errors.name?.message} {...register('name', { required: 'Bắt buộc' })} />
           <Select label="Hình thức" options={[{ value: 'offline', label: 'Tại trung tâm' }, { value: 'online', label: 'Online' }]} {...register('mode')} />
@@ -171,8 +178,8 @@ export default function ManageClasses() {
             </div>)}
             <Button type="button" variant="outline" onClick={() => appendSession({ day: 'Monday', time: '19:00', room: '' })}>Thêm buổi học</Button>
           </fieldset>
-          <Select label="Khóa học *" options={[{ value: '', label: '-- Chọn khóa học --' }, ...courses.map((c) => ({ value: c._id, label: c.title }))]} {...register('course', { required: 'Bắt buộc' })} />
-          <Select label="Giảng viên" options={[{ value: '', label: '-- Chọn GV --' }, ...teachers.map((t) => ({ value: t._id, label: t.name }))]} {...register('teacher')} />
+          <Controller name="course" control={control} rules={{ required: 'Bắt buộc' }} render={({ field }) => <Select label="Khóa học *" options={[{ value: '', label: '-- Chọn khóa học --' }, ...courses.map((c) => ({ value: c._id, label: c.title }))]} {...field} value={field.value || ''} />} />
+          <Controller name="teacher" control={control} render={({ field }) => <Select label="Giảng viên" options={[{ value: '', label: '-- Chọn GV --' }, ...teachers.map((t) => ({ value: t._id, label: t.name }))]} {...field} value={field.value || ''} />} />
           <div className="grid grid-cols-2 gap-4">
             <Input label="Sĩ số tối đa" type="number" {...register('maxStudents')} />
             <Select label="Trạng thái" options={[
@@ -183,13 +190,15 @@ export default function ManageClasses() {
           </div>
           <div className="flex flex-wrap justify-end gap-3 pt-2">
             <Button variant="secondary" type="button" onClick={() => setModalOpen(false)}>Hủy</Button>
-            <Button type="submit" loading={saving}>{editing ? 'Lưu thay đổi' : 'Tạo'}</Button>
+            <Button type="submit" loading={saving} disabled={options.loading || !!options.error}>{editing ? 'Lưu thay đổi' : 'Tạo'}</Button>
           </div>
         </form>
       </Modal>
 
       {/* Modal Quản lý Học Viên */}
       <Modal isOpen={studentModalOpen} onClose={() => setStudentModalOpen(false)} title={`Quản lý HV — ${selectedClass?.name || ''}`} size="lg">
+        {studentOptions.loading && <p role="status" className="mb-3 text-sm text-slate-500">Đang tải danh sách học viên...</p>}
+        {studentOptions.error && <div role="alert" className="mb-3 text-sm text-red-600"><p>{studentOptions.error}</p><Button variant="secondary" size="sm" onClick={() => setOptionRetry(value => value + 1)}>Tải lại học viên</Button></div>}
         {selectedClass && (
           <div className="space-y-6">
             {/* Add Student */}
@@ -204,7 +213,7 @@ export default function ManageClasses() {
                   <option key={s._id} value={s._id}>{s.name} ({s.email})</option>
                 ))}
               </select>
-              <Button onClick={handleAddStudent} loading={studentLoading} disabled={!addStudentId}>
+              <Button onClick={handleAddStudent} loading={studentLoading} disabled={!addStudentId || studentOptions.loading || !!studentOptions.error}>
                 <UserPlus className="w-4 h-4" /> Thêm
               </Button>
             </div>

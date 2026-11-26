@@ -23,6 +23,7 @@ async function start() {
     const stop = () => stopping ||= (async () => {
         server.close(); server.closeAllConnections(); clearInterval(cleanupTimer);
         await Promise.all([emailTimer?.stop(), noticeTimer?.stop()]);
+        require('./shared/storage/objects.js').close();
         await require('mongoose').disconnect();
         process.removeListener('SIGTERM', stop); process.removeListener('SIGINT', stop);
     })();

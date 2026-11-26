@@ -16,6 +16,11 @@
       "env": ["RENDER_BACKEND_URL"]
     },
     {
+      "source": "/sitemap.xml",
+      "destination": "$RENDER_BACKEND_URL/api/seo/sitemap.xml",
+      "env": ["RENDER_BACKEND_URL"]
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }
@@ -28,6 +33,18 @@
     {
       "source": "/uploads/:path*",
       "headers": [{ "key": "Cache-Control", "value": "private, no-store" }]
+    },
+    {
+      "source": "/:section(api|uploads|admin|student|teacher|dashboard|profile|consultations|course-consultations|cart|activate|contact|login|register|forgot-password|reset-password|verify-email)/:path*",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
+    },
+    {
+      "source": "/tabs/orders/:path*",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
+    },
+    {
+      "source": "/robots.txt",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }]
     }
   ]
 }

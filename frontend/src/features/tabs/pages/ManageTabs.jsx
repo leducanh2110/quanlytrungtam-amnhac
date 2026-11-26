@@ -1,7 +1,8 @@
 import PageHeader from '../../../components/layout/PageHeader.jsx';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Button, Input, Modal, Table } from '../../../components/ui/index.jsx';
 import { tabStore } from '../api/tabStore.js';
+import usePolling from '../../../hooks/usePolling.js';
 
 const initial = { title: '', description: '', category: 'tab', price: 0, demoVideoUrl: '', active: true };
 export default function ManageTabs() {
@@ -12,12 +13,12 @@ export default function ManageTabs() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
-  const load = useCallback(async () => {
-    try { const [p, o] = await Promise.all([tabStore.adminList(), tabStore.adminOrders()]); setProducts(p.data); setOrders(o.data); }
-    catch (err) { setError(err.response?.data?.message || 'Không thể tải dữ liệu.'); }
-    finally { setLoading(false); }
+  const fetchTabs = useCallback(async config => {
+    try { const [p, o] = await Promise.all([tabStore.adminList(config), tabStore.adminOrders(config)]); if (!config.signal.aborted) { setProducts(p.data); setOrders(o.data); } }
+    catch (err) { if (!config.signal.aborted) setError(err.response?.data?.message || 'Không thể tải dữ liệu.'); }
+    finally { if (!config.signal.aborted) setLoading(false); }
   }, []);
-  useEffect(() => { load(); const timer = setInterval(load, 15000); return () => clearInterval(timer); }, [load]);
+  const load = usePolling(fetchTabs, { interval: 15000 });
   const field = (key, value) => setForm(current => ({ ...current, [key]: value }));
   const save = async event => {
     event.preventDefault(); setBusy(true); setError('');

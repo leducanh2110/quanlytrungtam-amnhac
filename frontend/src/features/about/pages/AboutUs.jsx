@@ -14,7 +14,7 @@ export default function AboutUs() {
   const photos = data?.photos || [];
   const instructors = data?.instructors || [];
   return <div className="page-shell">
-    <SEO title="About us | DAT music center" description={settings?.introduction || 'Giới thiệu trung tâm DAT music center và đội ngũ giảng viên.'} path="/about" />
+    <SEO title="About us | DAT music center" description={settings?.introduction || 'Giới thiệu trung tâm DAT music center và đội ngũ giảng viên.'} path="/about" noindex={!!error} />
     {loading ? <div role="status" aria-label="Đang tải giới thiệu" className="space-y-8"><Skeleton className="h-12 w-2/3" /><div className="grid lg:grid-cols-2 gap-10"><Skeleton className="h-64" /><Skeleton className="h-80" /></div></div>
       : error ? <Card className="p-8 space-y-4"><h1 className="page-heading">About us</h1><p role="alert" className="text-red-600">{error}</p><Button variant="secondary" onClick={() => setRevision(value => value + 1)}>Tải lại giới thiệu</Button></Card>
         : settings && <>

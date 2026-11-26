@@ -63,6 +63,7 @@ exports.createOrder = endpoint(async (req, res) => {
     let order = await Checkout.findOne({ guestTokenHash }).select('+digitalDelivery +digitalItems');
     if (order) {
         if (!ownsCheckout(order, req)) return res.status(404).json({ message: 'Không tìm thấy đơn của bạn.' });
+        order = await require('../payments/expiry.js').expire(order);
         if (!sameOrder(order)) {
             return res.status(409).json({ message: 'Thông tin đã được chốt cho đơn này. Vui lòng tạo đơn mới nếu cần thay đổi.' });
         }
@@ -96,8 +97,9 @@ exports.createOrder = endpoint(async (req, res) => {
 });
 exports.status = endpoint(async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
-    const order = await authorizedOrder(req);
+    let order = await authorizedOrder(req);
     if (!order) return res.status(404).json({ message: 'Không tìm thấy đơn hoặc thiếu mã truy cập của trình duyệt này.' });
+    order = await require('../payments/expiry.js').expire(order);
     res.set('Cache-Control', 'no-store');
     res.json(guestOrder(order));
 });

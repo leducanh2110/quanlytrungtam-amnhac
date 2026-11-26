@@ -1,5 +1,6 @@
 const express = require('express');
 const path = require('path');
+const fs = require('node:fs');
 const paths = require('./config/paths.js');
 const cors = require('cors');
 const helmet = require('helmet');
@@ -13,6 +14,11 @@ const { notFound, errorHandler } = require('./middlewares/errorHandler.js');
 function createApp() {
     const app = express();
     app.set('trust proxy', require('./config/proxy.js')());
+    app.use((req, res, next) => {
+        if (/^\/(api|uploads|health|admin|student|teacher|dashboard|profile|consultations|course-consultations|cart|activate|contact|login|register|forgot-password|reset-password|verify-email)(\/|$)/i.test(req.path)
+            || /^\/tabs\/orders(\/|$)/i.test(req.path)) res.set('X-Robots-Tag', 'noindex, nofollow');
+        next();
+    });
     const storageOrigins = require('./shared/storage/objects.js').enabled() && process.env.B2_ENDPOINT
         ? [new URL(process.env.B2_ENDPOINT).origin] : [];
     app.get('/health/live', (req, res) => res.json({ status: 'ok' }));
@@ -62,14 +68,14 @@ function createApp() {
 
     app.use('/api', require('./routes.js'));
 
-    if (process.env.NODE_ENV === 'production') {
+    if (process.env.NODE_ENV === 'production' && fs.existsSync(path.join(paths.frontendDist, 'index.html'))) {
         app.use('/api', notFound);
         app.use(express.static(paths.frontendDist));
         
         app.get('*', (req, res) => {
             res.sendFile(path.join(paths.frontendDist, 'index.html'));
         });
-    } else {
+    } else if (process.env.NODE_ENV !== 'production') {
         app.get('/', (req, res) => {
             res.send('API DAT music center is running in Development mode...');
         });

@@ -1,10 +1,10 @@
 import api from '../../../lib/http.js';
 export const classService = {
-  getAll: (params) => api.get('/classes', { params }),
-  getById: (id) => api.get(`/classes/${id}`),
-  getMy: () => api.get('/classes/my'),
-  getTeaching: () => api.get('/classes/teaching'),
-  getByCourse: (courseId) => api.get(`/classes/by-course/${courseId}`),
+  getAll: (params, config) => api.get('/classes', { ...config, params }),
+  getById: (id, config) => api.get(`/classes/${id}`, config),
+  getMy: config => api.get('/classes/my', config),
+  getTeaching: config => api.get('/classes/teaching', config),
+  getByCourse: (courseId, config) => api.get(`/classes/by-course/${courseId}`, config),
   create: (data) => api.post('/classes', data),
   update: (id, data) => api.put(`/classes/${id}`, data),
   delete: (id) => api.delete(`/classes/${id}`),

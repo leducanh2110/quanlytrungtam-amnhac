@@ -7,7 +7,7 @@ const Assignment = require('./model.js');
 // POST /api/submissions
 // Quyền: student (đã login)
 // ================================================================
-exports.submitAssignment = async (req, res) => {
+exports.submitAssignment = async (req, res, next) => {
     try {
         const { assignment: assignmentId, content, attachmentLinks } = req.body;
 
@@ -73,7 +73,7 @@ exports.submitAssignment = async (req, res) => {
             submission: populated,
         });
     } catch (error) {
-        res.status(500).json({ message: 'Lỗi server', error: error.message });
+        next(error);
     }
 };
 
@@ -82,7 +82,7 @@ exports.submitAssignment = async (req, res) => {
 // GET /api/submissions/assignment/:assignmentId
 // Quyền: admin, teacher
 // ================================================================
-exports.getSubmissionsByAssignment = async (req, res) => {
+exports.getSubmissionsByAssignment = async (req, res, next) => {
     try {
         const assignment = await Assignment.findById(req.params.assignmentId);
         if (!assignment) return res.status(404).json({ message: 'Không tìm thấy bài tập!' });
@@ -97,7 +97,7 @@ exports.getSubmissionsByAssignment = async (req, res) => {
             submissions,
         });
     } catch (error) {
-        res.status(500).json({ message: 'Lỗi server', error: error.message });
+        next(error);
     }
 };
 
@@ -106,7 +106,7 @@ exports.getSubmissionsByAssignment = async (req, res) => {
 // GET /api/submissions/my
 // Quyền: student (đã login)
 // ================================================================
-exports.getMySubmissions = async (req, res) => {
+exports.getMySubmissions = async (req, res, next) => {
     try {
         const submissions = await Submission.find({ student: req.user.id })
             .populate({
@@ -121,7 +121,7 @@ exports.getMySubmissions = async (req, res) => {
             submissions,
         });
     } catch (error) {
-        res.status(500).json({ message: 'Lỗi server', error: error.message });
+        next(error);
     }
 };
 
@@ -130,7 +130,7 @@ exports.getMySubmissions = async (req, res) => {
 // PUT /api/submissions/:id/grade
 // Quyền: admin, teacher
 // ================================================================
-exports.gradeSubmission = async (req, res) => {
+exports.gradeSubmission = async (req, res, next) => {
     try {
         const { grade, feedback } = req.body;
 
@@ -169,7 +169,7 @@ exports.gradeSubmission = async (req, res) => {
             submission: populated,
         });
     } catch (error) {
-        res.status(500).json({ message: 'Lỗi server', error: error.message });
+        next(error);
     }
 };
 
@@ -178,7 +178,7 @@ exports.gradeSubmission = async (req, res) => {
 // PUT /api/submissions/:id
 // Quyền: student (chủ bài nộp)
 // ================================================================
-exports.updateSubmission = async (req, res) => {
+exports.updateSubmission = async (req, res, next) => {
     try {
         const { content, attachmentLinks } = req.body;
 
@@ -226,6 +226,6 @@ exports.updateSubmission = async (req, res) => {
             submission: populated,
         });
     } catch (error) {
-        res.status(500).json({ message: 'Lỗi server', error: error.message });
+        next(error);
     }
 };

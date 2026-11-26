@@ -5,7 +5,8 @@ const directory = require('../src/modules/users/teacher-directory.js');
 const id = 'a'.repeat(24), other = 'b'.repeat(24);
 afterEach(() => mock.restoreAll());
 const directoryWith = accounts => mock.method(User, 'find', filter => {
-    assert.deepEqual(filter, { role: 'teacher' });
+    assert.equal(filter.role, 'teacher');
+    if (filter._id) assert.ok(filter._id.$in.every(value => /^[a-f0-9]{24}$/.test(value)));
     return { select: fields => { assert.equal(fields, '_id name'); return Promise.resolve(accounts); } };
 });
 

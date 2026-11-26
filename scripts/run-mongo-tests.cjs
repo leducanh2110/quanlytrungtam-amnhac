@@ -48,7 +48,7 @@ async function main() {
         }
         if (!ready) throw new Error('Isolated mongod startup timed out.');
         const files = process.argv.slice(2);
-        tests = spawn(process.execPath, ['--test', ...(files.length ? files : ['test/commerce-database.test.js', 'test/database-concurrency.test.js'])], {
+        tests = spawn(process.execPath, ['--test', ...(files.length ? files : ['test/commerce-database.test.js', 'test/database-concurrency.test.js', 'test/performance-database.test.js'])], {
             cwd: path.resolve(__dirname, '..'), windowsHide: true, stdio: 'inherit',
             env: { ...process.env, NODE_ENV: 'test', FILE_STORAGE: 'local', EMAIL_PROVIDER: 'smtp',
                 TEST_MONGODB_URI: uri, MONGODB_URI: uri, BREVO_API_KEY: '', SMTP_PASS: '',

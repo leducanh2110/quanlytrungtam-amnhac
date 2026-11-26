@@ -1,11 +1,13 @@
+import useMaterials from '../hooks/useMaterials.js';
+import useRemoteData from '../../../hooks/useRemoteData.js';
+import Pagination from '../../../components/Pagination.jsx';
 import PageHeader from '../../../components/layout/PageHeader.jsx';
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Table, Badge, Button, Modal, Input, Select } from '../../../components/ui/index.jsx';
 import { materialService } from '../api/material.js';
 import { courseService } from '../../courses/api/course.js';
 import { useForm } from 'react-hook-form';
 import { Plus, Trash2, FileText, Search } from 'lucide-react';
-import { matchesSearch } from '../../../utils/search.js';
 import MaterialActions from '../components/MaterialActions.jsx';
 
 
@@ -19,34 +21,15 @@ const categoryOptions = [
 ];
 
 export default function ManageMaterials() {
-  const [materials, setMaterials] = useState([]);
-  const [courses, setCourses] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [category, setCategory] = useState('');
-  const [loadError, setLoadError] = useState('');
+  const { materials, total, totalPages, page, setPage, loading, error: loadError, search, setSearch, category, setCategory, reset: resetFilters, reload: loadData } = useMaterials();
   const [isModalOpen, setIsModalOpen] = useState(false);
 
 
   const { register, handleSubmit, reset, formState: { errors, isSubmitting } } = useForm();
 
-  const loadData = async () => {
-    setLoading(true); setLoadError('');
-    try {
-      const [matRes, courseRes] = await Promise.all([
-        materialService.getAll(),
-        courseService.getAll()
-      ]);
-      setMaterials(matRes.data.materials || matRes.data || []);
-      setCourses(courseRes.data.courses || courseRes.data || []);
-    } catch (err) {
-      setLoadError(err.response?.data?.message || 'Không thể tải tài liệu. Vui lòng thử lại.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => { loadData(); }, []);
+  const [courseRetry, setCourseRetry] = useState(0);
+  const courseResult = useRemoteData(String(courseRetry), courseService.options, isModalOpen);
+  const courses = courseResult.data?.courses || (Array.isArray(courseResult.data) ? courseResult.data : []);
 
   const onSubmit = async (data) => {
     try {
@@ -82,10 +65,7 @@ export default function ManageMaterials() {
     }
   };
 
-  const filteredMaterials = materials.filter(material => (!category || material.category === category) && matchesSearch([
-    material.title, material.description, material.originalName, material.course?.title,
-    material.uploadedBy?.name, ...(material.tags || []),
-  ], search));
+  const filteredMaterials = materials;
 
   const columns = [
     { key: 'title', title: 'Tên tài liệu', render: (val, row) => (
@@ -125,8 +105,8 @@ export default function ManageMaterials() {
         <div className="flex-1 flex gap-3 items-center text-slate-700">
            <FileText className="w-5 h-5 text-primary" />
            <div>
-             <p className="font-medium text-base">{materials.length} tài liệu</p>
-             <p className="text-sm opacity-80">Tổng số file hiện có trên hệ thống</p>
+             <p className="font-medium text-base">{total} tài liệu</p>
+             <p className="text-sm opacity-80">Tài liệu phù hợp với bộ lọc hiện tại</p>
            </div>
         </div>
       </div>
@@ -134,14 +114,18 @@ export default function ManageMaterials() {
       <div className="bg-white border border-slate-200 rounded-lg p-4 sm:p-5 mb-5 grid gap-4 sm:grid-cols-[1fr_auto] lg:grid-cols-[minmax(0,1fr)_220px_auto] items-end">
         <Input label="Tìm kiếm tài liệu" aria-label="Tìm kiếm tài liệu" type="search" icon={Search} containerClassName="min-w-0 sm:col-span-2 lg:col-span-1" maxLength={200} placeholder="Tên tài liệu, tên file, mô tả, khóa học hoặc người tải lên..." value={search} onChange={e => setSearch(e.target.value)} />
         <Select label="Phân loại tài liệu" aria-label="Phân loại tài liệu" value={category} onChange={e => setCategory(e.target.value)} options={[{ value: '', label: 'Tất cả phân loại' }, ...categoryOptions]} />
-        <Button variant="secondary" disabled={!search && !category} onClick={() => { setSearch(''); setCategory(''); }}>Xóa bộ lọc</Button>
+        <Button variant="secondary" disabled={!search && !category} onClick={resetFilters}>Xóa bộ lọc</Button>
       </div>
       {loadError ? <div role="alert" className="bg-red-50 text-red-700 rounded-xl p-4"><p>{loadError}</p><Button className="mt-3" variant="secondary" onClick={loadData}>Tải lại tài liệu</Button></div> : <>
-        {!loading && <p role="status" className="text-sm text-slate-500 mb-3">Tìm thấy {filteredMaterials.length}/{materials.length} tài liệu</p>}
+        {!loading && <p role="status" className="text-sm text-slate-500 mb-3">Tìm thấy {total} tài liệu</p>}
         <Table columns={columns} data={filteredMaterials} loading={loading} emptyMessage={search.trim() || category ? 'Không tìm thấy tài liệu phù hợp. Hãy thay đổi hoặc xóa bộ lọc.' : 'Chưa có tài liệu nào.'} />
       </>}
 
+      <Pagination page={page} totalPages={totalPages} total={total} loading={loading} onChange={setPage} />
+
       <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} title="Upload Tài Liệu Mới" maxWidth="md">
+        {courseResult.loading && <p role="status" className="mb-3 text-sm text-slate-500">Đang tải danh sách khóa học...</p>}
+        {courseResult.error && <div role="alert" className="mb-3 text-sm text-red-600"><p>{courseResult.error}</p><Button variant="secondary" size="sm" onClick={() => setCourseRetry(value => value + 1)}>Tải lại khóa học</Button></div>}
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           <Input
             label="Tên tài liệu"
@@ -171,7 +155,7 @@ export default function ManageMaterials() {
 
           <div className="pt-4 flex flex-wrap justify-end gap-3">
             <Button type="button" variant="outline" onClick={() => setIsModalOpen(false)}>Hủy</Button>
-            <Button type="submit" loading={isSubmitting}>Upload</Button>
+            <Button type="submit" loading={isSubmitting} disabled={courseResult.loading || !!courseResult.error}>Upload</Button>
           </div>
         </form>
       </Modal>

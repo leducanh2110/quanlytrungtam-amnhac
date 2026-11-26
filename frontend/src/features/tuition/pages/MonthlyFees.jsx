@@ -6,6 +6,8 @@ import { useAuth } from '../../auth/context.js';
 import { Button, Card, Input, Select, Modal, Badge } from '../../../components/ui/index.jsx';
 import PaymentDetails from '../../payments/components/PaymentDetails.jsx';
 import useRemoteData from '../../../hooks/useRemoteData.js';
+import usePolling from '../../../hooks/usePolling.js';
+import usePaymentPolling from '../../payments/hooks/usePaymentPolling.js';
 
 const money = value => `${Number(value || 0).toLocaleString('vi-VN')}đ`;
 const date = value => new Date(value).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
@@ -20,8 +22,9 @@ export default function MonthlyFees() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [deepRetry, setDeepRetry] = useState(0);
   const request = useRef(0);
-  const fetchFees = useCallback(() => monthlyFeeService.mine(Object.fromEntries(Object.entries(filters).filter(([, value]) => value !== ''))), [filters]);
+  const fetchFees = useCallback(config => monthlyFeeService.mine(Object.fromEntries(Object.entries(filters).filter(([, value]) => value !== '')), config), [filters]);
   const result = useRemoteData(JSON.stringify([filters, revision]), fetchFees);
   const data = result.data || { fees: [], summary: {}, total: 0, totalPages: 0 };
   const refresh = useCallback(() => setRevision(value => value + 1), []);
@@ -34,42 +37,29 @@ export default function MonthlyFees() {
   }, []);
   useEffect(() => {
     if (!deepFee || !/^[a-f0-9]{24}$/i.test(deepFee)) return;
-    let active = true;
-    monthlyFeeService.one(deepFee).then(({ data }) => { if (active) openPayment(data); })
-      .catch(() => { if (active) setError('Không tìm thấy thông báo học phí của bạn.'); });
-    return () => { active = false; };
-  }, [deepFee, openPayment]);
-  useEffect(() => {
-    const timer = setInterval(refresh, 30000);
-    window.addEventListener('focus', refresh);
-    return () => { clearInterval(timer); window.removeEventListener('focus', refresh); };
-  }, [refresh]);
-  useEffect(() => {
-    if (!selected || !order || order.status !== 'pending') return;
-    let active = true, running = false;
-    const update = async () => {
-      if (running || document.hidden) return; running = true;
-      try {
-        const { data } = await monthlyFeeService.payment(selected._id);
-        if (!active) return;
+    const controller = new AbortController();
+    monthlyFeeService.one(deepFee, { signal: controller.signal }).then(({ data }) => { if (!controller.signal.aborted) openPayment(data); })
+      .catch(error => { if (!controller.signal.aborted) setError(error.response?.data?.message || 'Chưa thể mở thông báo học phí. Vui lòng thử lại.'); });
+    return () => controller.abort();
+  }, [deepFee, deepRetry, openPayment]);
+  usePolling(refresh, { interval: 30000, immediate: false });
+  const fetchPayment = useCallback(config => monthlyFeeService.payment(selected._id, config), [selected]);
+  const updatePayment = useCallback(data => {
         setOrder(data);
         setError('');
-        if (data.status === 'paid') {
+        if (data.status === 'paid' && order?.status !== 'paid') {
           refresh(); refreshLearningAccess();
           window.dispatchEvent(new Event('monthly-fees:update'));
           setNotice('Học phí đã được xác nhận tự động. Kiểm tra các khoản quá hạn còn lại trước khi vào học.');
         }
-      } catch { if (active) setError('Chưa thể cập nhật thanh toán. Không chuyển lại nếu ngân hàng đã trừ tiền; hệ thống sẽ thử lại.'); }
-      finally { running = false; }
-    };
-    const timer = setInterval(update, 5000); window.addEventListener('focus', update);
-    return () => { active = false; clearInterval(timer); window.removeEventListener('focus', update); };
-  }, [selected, order, refresh, refreshLearningAccess]);
+  }, [order?.status, refresh, refreshLearningAccess]);
+  const payment = usePaymentPolling(fetchPayment, { enabled: !!selected && !!order, requestKey: `${selected?._id}:${order?._id}`,
+    onUpdate: updatePayment, watchDelivery: true });
   const change = (key, value) => setFilters(current => ({ ...current, [key]: value, page: 1 }));
   return <div className="space-y-6">
     <PageHeader title={<>Học phí hàng tháng</>} eyebrow={<>Học phí & quyền học</>} description={<>Đóng học phí qua QR cho lớp offline, offline 1 kèm 1 và các lớp online có giảng viên.</>} />
     <Card className="p-5 grid sm:grid-cols-3 gap-4 items-end"><Input label="Tháng học phí" aria-label="Tháng học phí của tôi" type="month" value={filters.period} onChange={e => change('period', e.target.value)} /><Select label="Trạng thái" aria-label="Trạng thái học phí của tôi" value={filters.status} onChange={e => change('status', e.target.value)} options={[{ value: '', label: 'Tất cả' }, { value: 'paid', label: 'Đã nộp' }, { value: 'pending', label: 'Chưa đến hạn' }, { value: 'overdue', label: 'Đã quá hạn' }]} /><Button variant="secondary" onClick={() => setFilters({ period: '', status: '', page: 1 })}>Xóa bộ lọc</Button></Card>
-    {error && !selected && <p role="alert" className="text-red-700">{error}</p>}
+    {error && !selected && <div className="space-y-3"><p role="alert" className="text-red-700">{error}</p>{deepFee && <Button variant="secondary" onClick={() => { setError(''); setDeepRetry(value => value + 1); }}>Thử mở lại thông báo</Button>}</div>}
     {notice && <p role="status" className="p-4 bg-green-50 text-green-800 rounded-xl">{notice}</p>}
     {result.loading ? <p role="status" className="text-slate-500">Đang tải học phí...</p> : result.error ? <div role="alert" className="p-4 rounded-xl bg-red-50 text-red-700"><p>{result.error}</p><Button className="mt-3" variant="secondary" onClick={refresh}>Tải lại học phí</Button></div> : <>
       <div className="grid sm:grid-cols-3 gap-4">{[['Chưa nộp', money(data.summary.unpaidAmount)], ['Đã quá hạn', `${data.summary.overdueCount || 0} khoản`], ['Đã nộp', money(data.summary.paidAmount)]].map(([label, value]) => <Card key={label} className="p-5"><p className="text-sm text-slate-500">{label}</p><p className="font-bold text-2xl mt-2">{value}</p></Card>)}</div>
@@ -83,8 +73,9 @@ export default function MonthlyFees() {
       </Card>)}</div>
       <div className="flex flex-wrap justify-between items-center gap-3 text-sm text-slate-500"><p>{data.total} khoản · Trang {filters.page}/{Math.max(1, data.totalPages)}</p><div className="flex gap-2"><Button size="sm" variant="secondary" disabled={filters.page <= 1} onClick={() => setFilters(current => ({ ...current, page: current.page - 1 }))}>Trước</Button><Button size="sm" variant="secondary" disabled={filters.page >= data.totalPages} onClick={() => setFilters(current => ({ ...current, page: current.page + 1 }))}>Sau</Button></div></div>
     </>}
-    <Modal isOpen={!!selected} onClose={() => { request.current++; setSelected(null); setOrder(null); setBusy(false); setError(''); }} title={`Học phí ${selected?.period || ''}`}>
-      {busy ? <p role="status">Đang tạo / tải mã QR...</p> : order ? <PaymentDetails order={order} /> : <Button onClick={() => openPayment(selected)}>Thử tạo lại mã QR</Button>}
+    <Modal isOpen={!!selected} busy={busy} onClose={() => { request.current++; setSelected(null); setOrder(null); setBusy(false); setError(''); }} title={`Học phí ${selected?.period || ''}`}>
+      {busy ? <p role="status">Đang tạo / tải mã QR...</p> : order ? <PaymentDetails order={order} onRefresh={payment.refresh} checking={payment.checking} statusError={payment.error} checkedAt={payment.checkedAt} /> : <Button onClick={() => openPayment(selected)}>Thử tạo lại mã QR</Button>}
+      {order?.status === 'cancelled' && <Button className="mt-4" disabled={busy} onClick={() => openPayment(selected)}>Tạo thanh toán học phí mới</Button>}
       {error && <p role="alert" className="text-sm text-red-700 mt-3">{error}</p>}
     </Modal>
   </div>;

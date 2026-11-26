@@ -6,9 +6,10 @@ import { Search, SlidersHorizontal } from 'lucide-react';
 import CourseCard from '../components/CourseCard.jsx';
 import useRemoteData from '../../../hooks/useRemoteData.js';
 import SEO from '../../../components/SEO.jsx';
+import Pagination from '../../../components/Pagination.jsx';
 
-const initialFilters = { search: '', category: '', minPrice: '', maxPrice: '', sort: 'newest' };
-const loadCategories = () => categoryService.getAll();
+const initialFilters = { search: '', category: '', minPrice: '', maxPrice: '', sort: 'newest', page: 1 };
+const loadCategories = config => categoryService.getAll(config);
 
 export default function CourseList() {
   const [categoryRetry, setCategoryRetry] = useState(0);
@@ -21,19 +22,20 @@ export default function CourseList() {
   const priceError = invalidPrice ? 'Giá phải là số nguyên không âm.'
     : filters.minPrice !== '' && filters.maxPrice !== '' && Number(filters.minPrice) > Number(filters.maxPrice)
       ? 'Giá tối đa phải lớn hơn hoặc bằng giá tối thiểu.' : '';
-  const changeFilter = (field, value) => setFilters(current => ({ ...current, [field]: value }));
+  const changeFilter = (field, value) => setFilters(current => ({ ...current, [field]: value, page: 1 }));
   const resetFilters = () => { setSearch(''); setFilters(initialFilters); };
   const categoryResult = useRemoteData(String(categoryRetry), loadCategories);
   const categories = categoryResult.data || [];
   const { loading: categoriesLoading, error: categoryError } = categoryResult;
-  const fetchCourses = useCallback(() => courseService.getAll(Object.fromEntries(Object.entries(filters).filter(([, value]) => value !== ''))), [filters]);
+  const fetchCourses = useCallback(config => courseService.getAll(Object.fromEntries(Object.entries({ ...filters, limit: 12 }).filter(([, value]) => value !== '')), config), [filters]);
   const result = useRemoteData(JSON.stringify([filters, retry]), fetchCourses, !priceError);
-  const courses = result.data || [];
+  const courses = result.data?.courses || (Array.isArray(result.data) ? result.data : []);
+  const total = result.data?.total ?? courses.length, totalPages = result.data?.totalPages ?? 1;
   const { loading, error } = result;
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      setFilters(current => current.search === search.trim() ? current : { ...current, search: search.trim() });
+      setFilters(current => current.search === search.trim() ? current : { ...current, search: search.trim(), page: 1 });
     }, 300);
     return () => clearTimeout(timer);
   }, [search]);
@@ -107,10 +109,11 @@ export default function CourseList() {
         </div>
       ) : (
         <div className="space-y-4">
-          <p role="status" className="text-sm text-gray-500">Tìm thấy {courses.length} khóa học</p>
+          <p role="status" className="text-sm text-gray-500">Tìm thấy {total} khóa học</p>
           <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-5">
           {courses.map(course => <CourseCard key={course._id} course={course} />)}
           </div>
+          <Pagination page={filters.page} totalPages={totalPages} total={total} loading={loading} label="khóa học" onChange={page => setFilters(current => ({ ...current, page }))} />
         </div>
       )}
       </section></div>

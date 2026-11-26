@@ -50,7 +50,7 @@ export default function ManageUsers() {
   const [query, setQuery] = useState('');
   const [revision, setRevision] = useState(0);
   const load = () => setRevision(value => value + 1);
-  const fetchUsers = useCallback(() => userService.getAll(query ? { search: query } : {}), [query]);
+  const fetchUsers = useCallback(config => userService.getAll(query ? { search: query } : {}, config), [query]);
   const result = useRemoteData(JSON.stringify([query, revision]), fetchUsers);
   const { loading, error } = result;
   const users = result.data?.users || [];

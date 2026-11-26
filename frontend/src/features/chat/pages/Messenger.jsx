@@ -59,15 +59,15 @@ function MessengerSession({ token, guest, setGuest, admin, publicPage, embedded 
     return () => { active = false; };
   }, [api, token, guest, admin]);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (config = {}) => {
     if (admin) {
-      const { data } = await api.inbox(group);
-      if (view.current.group !== group) return;
+      const { data } = await api.inbox(group, config);
+      if (config.signal?.aborted || view.current.group !== group) return;
       setInbox({ ...data, group }); setReady(true);
     }
     if (!id) return;
-    const { data } = await api.messages(id);
-    if (view.current.id !== id) return;
+    const { data } = await api.messages(id, undefined, config);
+    if (config.signal?.aborted || view.current.id !== id) return;
     setConversation(current => ({ id, messages: current.id === id ? merge(current.messages, data.messages) : data.messages,
       hasMore: current.id === id && current.messages.length > data.messages.length ? current.hasMore : data.hasMore,
       otherReadId: data.otherReadId }));
@@ -81,24 +81,25 @@ function MessengerSession({ token, guest, setGuest, admin, publicPage, embedded 
   useEffect(() => {
     if (!admin && !session) return;
     let active = true, running = false, repeat = false;
-    let debounce;
+    let debounce, request;
     const reload = async () => {
       if (!active || document.hidden) return;
       if (running) { repeat = true; return; }
       running = true;
-      try { await refresh(); if (active) setLoadError(''); }
-      catch (err) { if (active) setLoadError(err.response?.data?.message || 'Chưa thể cập nhật tin nhắn. Vui lòng thử lại.'); }
+      request = new AbortController();
+      try { await refresh({ signal: request.signal, timeout: 15000 }); if (active && !request.signal.aborted) setLoadError(''); }
+      catch (err) { if (active && !request.signal.aborted) setLoadError(err.response?.data?.message || 'Chưa thể cập nhật tin nhắn. Vui lòng thử lại.'); }
       finally {
         running = false;
         if (active && repeat) { repeat = false; debounce = setTimeout(reload, 150); }
       }
     };
     reload();
-    const update = () => { clearTimeout(debounce); debounce = setTimeout(reload, 100); };
+    const update = () => { clearTimeout(debounce); if (document.hidden) request?.abort(); else debounce = setTimeout(reload, 100); };
     const disconnect = subscribeChat(token, guest?.token, update, status => { if (active) setConnection(status); });
     const timer = setInterval(reload, 15000);
     window.addEventListener('focus', update); window.addEventListener('chat:visible', update); document.addEventListener('visibilitychange', update);
-    return () => { active = false; clearTimeout(debounce); clearInterval(timer); disconnect(); window.removeEventListener('focus', update); window.removeEventListener('chat:visible', update); document.removeEventListener('visibilitychange', update); };
+    return () => { active = false; request?.abort(); clearTimeout(debounce); clearInterval(timer); disconnect(); window.removeEventListener('focus', update); window.removeEventListener('chat:visible', update); document.removeEventListener('visibilitychange', update); };
   }, [admin, session, refresh, token, guest?.token]);
 
   useEffect(() => {

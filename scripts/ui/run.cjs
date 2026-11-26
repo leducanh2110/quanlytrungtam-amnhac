@@ -62,6 +62,32 @@ async function main() {
     if (!executable) throw new Error('Set CHROME_PATH to an installed Chrome or Edge executable.');
     await fs.access(path.join(root, 'frontend/dist/index.html'));
     const app = express(); app.use(express.json());
+    app.use('/api', (req, res, next) => {
+        if (req.method !== 'GET') {
+            const key = req.originalUrl.split('?')[0];
+            state.apiWrites ||= {}; state.apiWrites[key] = (state.apiWrites[key] || 0) + 1;
+            const delay = state.delayWrites?.[key];
+            if (!delay) return next();
+            const timer = setTimeout(() => { if (!res.destroyed) next(); }, delay);
+            res.once('close', () => clearTimeout(timer)); return;
+        }
+        const key = req.originalUrl.split('?')[0];
+        state.apiReads ||= {}; state.activeReads ||= {}; state.maxReads ||= {}; state.abortedReads ||= {};
+        state.apiReads[key] = (state.apiReads[key] || 0) + 1; state.activeReads[key] = (state.activeReads[key] || 0) + 1;
+        state.maxReads[key] = Math.max(state.maxReads[key] || 0, state.activeReads[key]);
+        let timer;
+        res.once('close', () => { clearTimeout(timer); state.activeReads[key]--; if (!res.writableEnded) state.abortedReads[key] = (state.abortedReads[key] || 0) + 1; });
+        if (state.failReads?.[key]) return res.status(503).json({ message: 'Tạm thời chưa kiểm tra được giao dịch thử nghiệm.' });
+        const delay = state.delayReads?.[key];
+        if (delay) { const json = res.json.bind(res); res.json = data => { timer = setTimeout(() => { if (!res.destroyed) json(data); }, delay); return res; }; }
+        next();
+    });
+    const listReply = (req, rows, key) => {
+        if (req.query.page === undefined && req.query.limit === undefined) return key === 'courses' ? rows : { [key]: rows, total: rows.length };
+        const page = Number(req.query.page) || 1, limit = Number(req.query.limit) || 20;
+        return { [key]: rows.slice((page - 1) * limit, page * limit), total: rows.length, page, limit, totalPages: Math.ceil(rows.length / limit) };
+    };
+    const searchMatches = (text, values) => !text || values.some(value => typeof value === 'string' && new RegExp(require('../../src/shared/utils/search.js')(text), 'i').test(value));
     app.get('/api/auth/profile', (req, res) => res.json(req.headers.authorization?.includes('test-empty') ? emptyBuyer : { ...user, role: req.headers.authorization?.includes('admin') ? 'admin' : req.headers.authorization?.includes('teacher') ? 'teacher' : 'student' }));
     app.get('/api/auth/learning-access', (req, res) => res.json(req.headers.authorization?.includes('test-empty') ? { hasEnrollment: true, canUseLearning: true, hasSelfPaced: false, hasLiveLearning: true } : learningFlags()));
     app.get('/api/payment-operations', (req, res) => {
@@ -154,7 +180,16 @@ async function main() {
     app.get('/api/categories', (req, res) => res.json(categories));
     app.post('/api/categories', (req, res) => { const item = { ...req.body, _id: '0123456789abcdef01234571', slug: 'new-category' }; categories.push(item); res.status(201).json(item); });
     app.put('/api/categories/:id', (req, res) => { const item = categories.find(item => item._id === req.params.id); Object.assign(item, req.body); res.json(item); });
-    app.get('/api/courses', (req, res) => state.failCourses ? res.status(503).json({ message: 'Không thể tải khóa học thử nghiệm.' }) : res.json(courses.filter(course => (!req.query.search || [course.title, course.description].some(value => value.toLowerCase().includes(req.query.search.toLowerCase()))) && (!req.query.category || course.category?._id === req.query.category))));
+    app.get('/api/courses', (req, res) => {
+        if (state.failCourses) return res.status(503).json({ message: 'Không thể tải khóa học thử nghiệm.' });
+        state.courseQueries ||= []; state.courseQueries.push({ ...req.query });
+        let rows = courses.filter(course => searchMatches(req.query.search, [course.title, course.description]) && (!req.query.category || course.category?._id === req.query.category)
+            && (req.query.minPrice === undefined || course.price >= Number(req.query.minPrice)) && (req.query.maxPrice === undefined || course.price <= Number(req.query.maxPrice)));
+        if (req.query.sort === 'price_asc') rows = rows.toSorted((a, b) => a.price - b.price);
+        if (req.query.sort === 'price_desc') rows = rows.toSorted((a, b) => b.price - a.price);
+        if (req.query.view === 'options') rows = rows.map(({ _id, title }) => ({ _id, title }));
+        res.json(listReply(req, rows, 'courses'));
+    });
     const coursePhoto = await fs.readFile(path.join(root, 'frontend/public/media/guitar-study.jpg'));
     const courseImages = new Map(courses.map(course => [course.image, coursePhoto]));
     const courseUpload = require('multer')({ storage: require('multer').memoryStorage() }).single('image');
@@ -188,6 +223,7 @@ async function main() {
         res.json({ message: 'Đã xóa khóa học thử nghiệm.' });
     });
     app.get('/api/courses/:id', (req, res) => {
+        if (state.missingCourse === req.params.id) return res.status(404).json({ message: 'Không tìm thấy khóa học thử nghiệm.' });
         const course = courses.find(course => [course._id, course.slug].includes(req.params.id)) || courses[0];
         const teacher = teacherAccounts.find(item => item._id === course.teacherId);
         const profile = teacher && aboutSort(state.about.instructors.filter(item => item.isVisible && item.teacherId === teacher._id))[0];
@@ -196,7 +232,11 @@ async function main() {
         } : null });
     });
     app.get('/api/classes/by-course/:id', (req, res) => res.json({ classes: [] }));
-    app.get('/api/users/teachers/public', (req, res) => state.failTeachers ? res.status(503).json({ message: 'Không thể tải danh sách giảng viên thử nghiệm.' }) : res.json({ teachers: state.emptyTeachers ? [] : teacherAccounts }));
+    app.get('/api/users/teachers/public', (req, res) => {
+        state.teacherRequests = (state.teacherRequests || 0) + 1;
+        const reply = () => state.failTeachers ? res.status(503).json({ message: 'Không thể tải danh sách giảng viên thử nghiệm.' }) : res.json({ teachers: state.emptyTeachers ? [] : teacherAccounts });
+        if (state.delayTeachers) setTimeout(reply, state.delayTeachers); else reply();
+    });
     app.get('/api/users/teachers/admin', (req,res) => { assert.ok(req.headers.authorization?.includes('admin')); if(state.failTeachers) return res.status(503).json({message:'Không thể tải danh sách giảng viên thử nghiệm.'}); res.json({teachers:state.emptyTeachers ? [] : teacherAccounts}); });
     const accounts = [
         { _id: '0123456789abcdef01234572', name: 'Lan Học viên', email: 'lan@example.com', role: 'student', group: 'students', phoneNumber: '0901234567' },
@@ -205,7 +245,7 @@ async function main() {
         { _id: '0123456789abcdef01234575', name: 'Admin', email: 'admin@example.com', role: 'admin', group: 'admins' },
     ];
     app.get('/api/users', (req, res) => {
-        const users = accounts.filter(item => !req.query.search || [item.name, item.email, item.phoneNumber].some(value => value?.toLowerCase().includes(req.query.search.toLowerCase())));
+        const users = accounts.filter(item => (!req.query.role || item.role === req.query.role) && (!req.query.search || [item.name, item.email, item.phoneNumber].some(value => value?.toLowerCase().includes(req.query.search.toLowerCase()))));
         res.json({ users, total: users.length });
     });
     app.put('/api/users/:id', (req, res) => { const item = accounts.find(item => item._id === req.params.id); Object.assign(item, req.body); res.json({ user: item }); });
@@ -256,13 +296,17 @@ async function main() {
     });
     app.get('/api/monthly-fees/:id/checkout', (req, res) => res.json(state.feeOrders.get(req.params.id)));
     app.get('/api/monthly-fees/:id', (req, res) => res.json(effectiveFee(state.fees.find(fee => fee._id === req.params.id))));
-    app.get('/api/classes', (req, res) => state.failClasses ? res.status(503).json({ message: 'Không thể tải lớp học thử nghiệm.' }) : res.json({ classes: [onlineClass, { ...onlineClass, _id: 'full', name: 'Lớp đã đầy', maxStudents: 1, students: ['occupied'] }, { ...onlineClass, _id: 'offline', name: 'Lớp offline', mode: 'offline', course: courses[1] }, { ...onlineClass, _id: 'no-teacher', name: 'Chưa có giảng viên', teacher: null }] }));
+    app.get('/api/classes', (req, res) => state.failClasses ? res.status(503).json({ message: 'Không thể tải lớp học thử nghiệm.' }) : res.json(listReply(req,
+        [onlineClass, { ...onlineClass, _id: 'full', name: 'Lớp đã đầy', maxStudents: 1, students: ['occupied'] }, { ...onlineClass, _id: 'offline', name: 'Lớp offline', mode: 'offline', course: courses[1] }, { ...onlineClass, _id: 'no-teacher', name: 'Chưa có giảng viên', teacher: null }]
+            .filter(item => searchMatches(req.query.search, [item.name, item.course?.title, item.teacher?.name])), 'classes')));
     const materials = [
         { _id: 'material-1', title: 'Hợp âm cơ bản', description: 'Vòng hòa thanh C Am F G', originalName: 'chords.[v1].pdf', fileType: 'pdf', category: 'tai_lieu_ly_thuyet', course: courses[0], uploadedBy: accounts[1], tags: ['guitar'], fileSize: 1024 },
         { _id: 'material-2', title: 'Sheet nhạc Đệm hát', description: 'Bản nhạc luyện tập', originalName: 'dem-hat.png', fileType: 'image', category: 'sheet_nhac', course: courses[0], uploadedBy: accounts[1], fileSize: 2048 },
         { _id: 'material-3', title: 'Backing Track Blues', description: 'Nhịp shuffle', originalName: 'blues.wav', fileType: 'audio', category: 'backing_track', course: courses[1], uploadedBy: accounts[3], tags: ['blues'], fileSize: 4096 },
     ];
-    app.get('/api/materials', (req, res) => state.failMaterials ? res.status(503).json({ message: 'Không thể tải tài liệu thử nghiệm.' }) : res.json({ materials, total: materials.length }));
+    app.get('/api/materials', (req, res) => state.failMaterials ? res.status(503).json({ message: 'Không thể tải tài liệu thử nghiệm.' }) : res.json(listReply(req,
+        materials.filter(item => (!req.query.category || item.category === req.query.category)
+            && searchMatches(req.query.search, [item.title, item.description, item.originalName, item.course?.title, item.uploadedBy?.name, ...(item.tags || [])])), 'materials')));
     const materialAuth = (req, res, next) => {
         assert.match(req.headers.authorization || '', /^Bearer test-/);
         if (state.previewDenied) return res.status(403).json({ code: 'TUITION_OVERDUE', message: 'Học phí đã quá hạn. Vui lòng thanh toán để tiếp tục học.' });
@@ -282,7 +326,7 @@ async function main() {
     app.get('/api/materials/:id/download', materialAuth, materialData);
     app.get('/api/online/conversations', (req, res) => res.json([advising]));
     app.get('/api/online/conversations/:id', (req, res) => res.json(advising));
-    app.post('/api/online/conversations/:id/messages', (req, res) => { advising.status = 'advising'; advising.messages.push({ _id: 'reply', role: 'admin', text: req.body.text, sentAt: new Date().toISOString() }); res.json(advising); });
+    app.post('/api/online/conversations/:id/messages', (req, res) => { advising.status = 'advising'; advising.messages.push({ _id: 'reply', role: req.headers.authorization?.includes('admin') ? 'admin' : 'student', text: req.body.text, sentAt: new Date().toISOString() }); res.json(advising); });
     app.post('/api/online/conversations/:id/assign', (req, res) => { assert.equal(req.body.classId, onlineClass._id); advising.status = 'assigned'; advising.enrollment.classId = onlineClass._id; onlineClass.students.push(accounts[0]._id); res.json({ message: 'Đã xếp lớp online.' }); });
     app.get('/api/learning-paths/course/:id', (req, res) => res.json({ learningPaths: [] }));
     app.get('/api/coupons', (req, res) => res.json(state.coupons));
@@ -403,7 +447,7 @@ async function main() {
     app.post('/api/checkouts/:id/renew', (req, res) => {
         const order = tabOrders.find(item => item._id === req.params.id);
         assert.ok(req.headers['x-order-token']); assert.ok(order);
-        order.expiresAt = new Date(Date.now() + 1800000).toISOString(); order.paymentState = 'pending'; order.qrUrl = 'https://vietqr.app/img?amount=' + order.amount;
+        if (order.status === 'cancelled' || new Date(order.expiresAt) <= new Date()) return res.status(410).json({ message: 'Đơn đã hủy sau 30 phút.' });
         res.json(order);
     });
     app.get('/api/tabs/products', (req, res) => state.tabListUnavailable ? res.status(503).json({ message: 'Không thể tải tab thử nghiệm.' }) : res.json(tabProducts.filter(item => item._id !== state.hiddenTabId)));
@@ -423,7 +467,7 @@ async function main() {
         tabOrders.push(order); res.status(201).json(order);
     });
     app.get('/api/tabs/orders/:id', (req, res) => res.json(tabOrders.find(order => order._id === req.params.id)));
-    app.post('/api/tabs/orders/:id/resend', (req, res) => res.json({ message: 'Đã tiếp nhận yêu cầu gửi lại tài liệu.' }));
+    app.post('/api/tabs/orders/:id/resend', (req, res) => state.resendUnavailable ? res.status(503).json({ message: 'Gửi email thử nghiệm đang tạm lỗi.' }) : res.json({ message: 'Đã tiếp nhận yêu cầu gửi lại tài liệu.' }));
     app.get('/api/online/admin/orders', (req, res) => res.json(state.order ? [{ ...payment(), student: user, emailAttempts: 0 }] : []));
     app.get('/api/classes/teaching', (req, res) => {
         if (state.teachingUnavailable) return res.status(503).json({ message: 'Không thể tải lớp đang dạy thử nghiệm.' });
@@ -570,8 +614,20 @@ async function main() {
             await view('/'); await require('./scenarios/payment-learning-access.cjs')({ evaluate, view, wait, pass, state, courses, enrollmentIds, user });
             assert.deepEqual(exceptions, []); await send('Browser.close'); closed = true; return;
         }
+        if (process.argv.includes('--phase-three')) {
+            await view('/'); await require('./scenarios/phase-three.cjs')({ evaluate, view, wait, click, fill, pass, state, courses, materials, send, user });
+            assert.deepEqual(exceptions, []); await send('Browser.close'); closed = true; return;
+        }
+        if (process.argv.includes('--seo')) {
+            await view('/'); await require('./scenarios/seo.cjs')({ evaluate, view, wait, pass, state, courses, user });
+            assert.deepEqual(exceptions, []); await send('Browser.close'); closed = true; return;
+        }
+        if (process.argv.includes('--phase-five')) {
+            await view('/'); await require('./scenarios/phase-five.cjs')({ evaluate, view, wait, click, fill, pass, send, screenshot, state, courses, tabProducts, tabOrders, user });
+            assert.deepEqual(exceptions, []); await send('Browser.close'); closed = true; return;
+        }
         if (process.argv.includes('--commerce-hardening')) {
-            await view('/'); await require('./scenarios/commerce-hardening.cjs')({ evaluate, view, wait, click, fill, pass, send, state, courses, user, tabOrders });
+            await view('/'); await require('./scenarios/commerce-hardening.cjs')({ evaluate, view, wait, click, fill, pass, send, state, courses, user, tabOrders, enrollmentIds, advising });
             assert.deepEqual(exceptions, []); await send('Browser.close'); closed = true; return;
         }
         if (process.argv.includes('--auth-controls')) {
@@ -807,7 +863,7 @@ async function main() {
         for (let attempt = 0; attempt < 100 && state.orderQuery.status !== 'pending'; attempt++) await pause(50);
         assert.equal(state.orderQuery.status, 'pending'); pass('order history pagination and filters');
         await view('/courses/guitar-co-ban'); await wait('document.title === "Guitar Cơ Bản | DAT music center"');
-        assert.equal(await evaluate('document.querySelector("link[rel=canonical]").getAttribute("href")'), `${base}/courses/guitar-co-ban`); pass('course slug and dynamic canonical metadata');
+        assert.equal(await evaluate('document.querySelector("link[rel=canonical]").getAttribute("href")'), 'https://dat-music-center.vercel.app/courses/guitar-co-ban'); pass('course slug and dynamic canonical metadata');
         await view('/courses/guitar-co-ban?format=group'); await wait('!!document.querySelector("[role=dialog]")');
         assert.equal(await evaluate('!!document.querySelector("[role=dialog] textarea[required]")'), true);
         await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
@@ -1001,7 +1057,7 @@ async function main() {
         await screenshot('admin-classes-search');
         await fill('input[aria-label="Tìm kiếm lớp học"]', '.*'); await wait('document.body.textContent.includes("Không tìm thấy lớp học phù hợp.")');
         await click('Tạo lớp'); await wait('!!document.querySelector("[role=dialog]")');
-        assert.equal(await evaluate(`[...document.querySelectorAll('[role=dialog] option')].some(option => option.textContent === 'Guitar Nâng Cao')`), true);
+        await wait(`[...document.querySelectorAll('[role=dialog] option')].some(option => option.textContent === 'Guitar Nâng Cao')`);
         await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await wait('!document.querySelector("[role=dialog]")');
         state.failClasses = true; await view('/admin/classes'); await wait('document.querySelector("[role=alert]")?.textContent.includes("Không thể tải lớp học thử nghiệm.")');
         state.failClasses = false; await click('Tải lại lớp học'); await wait('document.querySelectorAll("tbody tr").length === 4');
@@ -1375,22 +1431,21 @@ async function main() {
         assert.equal(await evaluate('!!document.querySelector("#course-trial-heading")'), false);
         pass('admin uploads/previews/replaces/removes a course trial, recovers from failed upload, keeps paid lessons unchanged; anonymous visitors play it on desktop/mobile, other courses remain separate');
 
-        // Expired guest QR renewal preserves the original quote and late payment.
+        // A timed-out invoice stays cancelled; it cannot renew or unlock files.
         const expiredOrder = { _id: '0123456789abcdef01234606', kind: 'digital', productTitle: 'Expiry fixture', customerEmail: 'expiry@example.com', reference: 'GT-EXPIRY-FIXTURE', amount: 30000,
-            bank: 'Fixture', accountNumber: '123456', status: 'pending', paymentState: 'expired', expiresAt: new Date(Date.now() - 60000).toISOString(), qrUrl: null };
+            bank: 'Fixture', accountNumber: '123456', status: 'cancelled', paymentState: 'cancelled', expiresAt: new Date(Date.now() - 60000).toISOString(), qrUrl: null };
         tabOrders.push(expiredOrder);
         await evaluate(`localStorage.removeItem('token');localStorage.removeItem('user');sessionStorage.setItem('tab-purchase-owner','guest');sessionStorage.setItem('tab-purchases',JSON.stringify([{id:${JSON.stringify(expiredOrder._id)},token:'${'f'.repeat(64)}'}]))`);
-        await view(`/tabs/orders/${expiredOrder._id}`); await wait('document.body.textContent.includes("Mã QR đã hết hạn")');
+        await view(`/tabs/orders/${expiredOrder._id}`); await wait('document.body.textContent.includes("Đơn đã hủy do quá 30 phút")');
         assert.equal(await evaluate('!!document.querySelector("main img[alt*=QR]")'), false);
-        await click('Gia hạn QR thêm 30 phút'); await wait('document.body.textContent.includes("QR có hiệu lực đến")');
+        assert.equal(await evaluate('Array.from(document.querySelectorAll("button")).some(button => button.textContent.includes("Gia hạn QR"))'), false);
         assert.equal(expiredOrder.amount, 30000); assert.equal(expiredOrder.reference, 'GT-EXPIRY-FIXTURE');
-        expiredOrder.status = 'paid'; expiredOrder.emailSentAt = new Date().toISOString();
-        await wait('document.body.textContent.includes("Đã xác nhận thanh toán")');
+        assert.equal(expiredOrder.status, 'cancelled');
         await evaluate(`localStorage.setItem('token','test-student');localStorage.setItem('user',JSON.stringify(${JSON.stringify(user)}))`);
         await view('/profile'); await wait('!!document.querySelector("input[name=currentPassword]")');
         await fill('input[name=currentPassword]', 'old123'); await fill('input[name=newPassword]', 'new123'); await click('Đổi mật khẩu');
         await wait('location.pathname === "/login" && localStorage.getItem("token") === null');
-        pass('expired QR renews for 30 minutes without changing reference/amount, late payment still confirms, and changing password signs out the old session');
+        pass('a cancelled QR has no renewal or paid files, retains its reference/amount, and changing password signs out the old session');
 
         await teacherClassesScenario();
         await tabCartScenario();

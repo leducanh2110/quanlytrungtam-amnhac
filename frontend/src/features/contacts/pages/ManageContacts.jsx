@@ -9,7 +9,7 @@ export default function ManageContacts() {
   const [retry, setRetry] = useState(0);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
-  const fetchContacts = useCallback(() => api.get('/contacts', { params: status ? { status } : {} }), [status]);
+  const fetchContacts = useCallback(config => api.get('/contacts', { ...config, params: status ? { status } : {} }), [status]);
   const result = useRemoteData(`${status}:${retry}`, fetchContacts);
   const update = async (id, value) => {
     setBusy(id); setError('');

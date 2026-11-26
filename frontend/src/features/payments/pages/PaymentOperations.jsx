@@ -7,6 +7,7 @@ const reasons = {
   PAID: 'Đúng đơn và số tiền', PAID_LATE: 'Tiền đến sau hạn QR', OUTGOING: 'Giao dịch tiền ra',
   REFERENCE_MISSING: 'Thiếu mã đơn', AMBIGUOUS_REFERENCE: 'Có nhiều mã đơn', ORDER_NOT_FOUND: 'Chưa tìm thấy đơn',
   CHECKOUT_NOT_READY: 'Đơn chưa sẵn sàng', ACCOUNT_MISMATCH: 'Sai tài khoản nhận', AMOUNT_MISMATCH: 'Sai số tiền',
+  ORDER_CANCELLED: 'Tiền vào đơn đã hủy · cần đối soát với khách',
   ALREADY_PAID: 'Chuyển thêm vào đơn đã thanh toán', TRANSACTION_REUSED: 'Giao dịch đã gắn với đơn khác',
   TRANSACTION_CHANGED: 'Cùng ID nhưng dữ liệu thay đổi', PROCESSING_RETRY: 'Đang chờ xử lý lại',
 };

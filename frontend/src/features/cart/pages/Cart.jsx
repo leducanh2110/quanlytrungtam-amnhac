@@ -12,6 +12,7 @@ import SEO from '../../../components/SEO.jsx';
 import { tabStore, orderToken, purchaseDraft, finishPurchase } from '../../tabs/api/tabStore.js';
 import { cartItemKey } from '../cartItems.js';
 import useCartSelection from '../useCartSelection.js';
+import usePaymentPolling from '../../payments/hooks/usePaymentPolling.js';
 const money = value => `${Number(value).toLocaleString('vi-VN')}đ`;
 
 export default function Cart() {
@@ -67,17 +68,12 @@ export default function Cart() {
       if (line.course) removeFromCart(String(line.course));
     }
   }, [removeFromCart]);
-  useEffect(() => {
-    if (!orderId || orderStatus === 'paid') return;
-    let active = true;
-    const timer = setInterval(async () => {
-      try {
-        const { data } = await cartService.getOrder(orderId);
-        if (active) { setOrder(data); purchased(data); }
-      } catch (err) { if (active) setError(err.response?.data?.message || 'Không thể cập nhật thanh toán. Vui lòng tải lại trang.'); }
-    }, 5000);
-    return () => { active = false; clearInterval(timer); };
-  }, [orderId, orderStatus, purchased]);
+  const fetchOrder = useCallback(config => cartService.getOrder(orderId, config), [orderId]);
+  const updateOrder = useCallback(data => {
+    setOrder(data); purchased(data);
+    if (data.status === 'paid' && orderStatus !== 'paid') refreshLearningAccess();
+  }, [purchased, orderStatus, refreshLearningAccess]);
+  const payment = usePaymentPolling(fetchOrder, { enabled: !!orderId, requestKey: orderId, onUpdate: updateOrder, watchDelivery: true });
   const current = items.map(item => ({ ...item, product: item.type === 'tab' ? products.find(product => product._id === item.productId) : courses.find(course => course._id === item.courseId) }));
   const selected = current.filter(item => selectedKeys.has(cartItemKey(item)));
   const total = selected.reduce((sum, item) => sum + (item.product?.price || 0), 0);
@@ -102,8 +98,8 @@ export default function Cart() {
         navigate(`/tabs/orders/${data._id}`); return;
       }
       const { data } = await cartService.checkout({ items: selectedItems.map(item => item.type === 'tab' ? { productId: item.productId } : { courseId: item.courseId, format: item.format }), ...(quote ? { couponCode: quote.code } : {}) });
-      await refreshLearningAccess();
       setOrder(data); purchased(data);
+      refreshLearningAccess();
     } catch (err) { setError(err.response?.data?.message || 'Không thể tạo thanh toán.'); }
     finally { setBusy(false); }
   };
@@ -116,7 +112,7 @@ export default function Cart() {
     {(error || catalogMessage) && <div role="alert" className="space-y-2"><p className="text-red-600">{error || catalogMessage}</p>{catalogMessage && <><p className="text-sm text-gray-500">Bạn có thể bỏ chọn các mục chưa tải được để mua những sản phẩm còn lại.</p><Button variant="secondary" onClick={() => setRetry(value => value + 1)}>Tải lại giỏ hàng</Button></>}</div>}
     {order && <Card className="p-5 sm:p-8 space-y-4 max-w-xl mx-auto"><h2 className="text-xl font-semibold break-all">Đơn {order.reference}</h2>
       <ul className="text-sm space-y-2">{order.lineItems?.map((line, index) => <li key={index} className="flex justify-between gap-3"><span className="min-w-0 break-words">{line.title}</span><span className="shrink-0">{money(line.price)}</span></li>)}</ul>
-      <PaymentDetails order={order} /><Link className="block text-center text-primary underline" to="/activate">Nhập mã để kích hoạt khóa học</Link></Card>}
+      <PaymentDetails order={order} onRefresh={payment.refresh} checking={payment.checking} statusError={payment.error} checkedAt={payment.checkedAt} />{order.status === 'paid' && <Link className="block text-center text-primary underline" to="/activate">Nhập mã để kích hoạt khóa học</Link>}{order.status === 'cancelled' && <p className="text-sm text-slate-600">Các mục chưa mua vẫn ở trong giỏ. Nếu chưa chuyển tiền, bạn có thể chọn sản phẩm và tạo thanh toán mới bên dưới.</p>}</Card>}
     {!items.length ? !order && <Card className="p-8 sm:p-12 text-center space-y-4"><ShoppingCart className="w-12 h-12 text-gray-400 mx-auto" /><p>Giỏ hàng của bạn đang trống.</p><div className="flex flex-wrap justify-center gap-4"><Link to="/courses" className="text-primary underline">Khám phá khóa học</Link><Link to="/tabs" className="text-primary underline">Chọn tab & bản nhạc</Link></div></Card> : <div className="grid lg:grid-cols-3 gap-6 items-start">
       <div className="lg:col-span-2 space-y-4">
         <div role="group" aria-label="Lựa chọn thanh toán" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-white px-4 py-2">

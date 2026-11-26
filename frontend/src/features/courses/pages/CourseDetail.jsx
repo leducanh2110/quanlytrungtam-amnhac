@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import useRemoteData from '../../../hooks/useRemoteData.js';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { courseService } from '../api/course.js';
 import { onlineService } from '../../enrollments/api/online.js';
@@ -27,40 +28,32 @@ export default function OnlineCourseDetail() {
   const requestedFormat = searchParams.get('format');
   const navigate = useNavigate();
   const { isAuthenticated, isStudent, refreshLearningAccess } = useAuth();
-  const [course, setCourse] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [courseRetry, setCourseRetry] = useState(0);
+  const fetchCourse = useCallback(config => courseService.getById(slug, config), [slug]);
+  const courseResult = useRemoteData(`${slug}:${courseRetry}`, fetchCourse);
+  const course = courseResult.data;
   const [error, setError] = useState('');
   const [selected, setSelected] = useState(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
-  const [classes, setClasses] = useState([]);
-  const [teachers, setTeachers] = useState([]);
   const [classId, setClassId] = useState('');
   const [teacherId, setTeacherId] = useState('');
   const [preferredTime, setPreferredTime] = useState('');
-  const [paths, setPaths] = useState([]);
+  const [choiceRetry, setChoiceRetry] = useState(0);
+  const fetchPath = useCallback(config => learningPathService.getByCourse(course?._id, config), [course?._id]);
+  const pathResult = useRemoteData(course?._id, fetchPath, !!course);
+  const paths = pathResult.data?.learningPaths || [];
+  const fetchChoices = useCallback(config => selected === 'offline_class'
+    ? classService.getByCourse(course?._id, config) : userService.getTeachersPublic(config), [course?._id, selected]);
+  const choices = useRemoteData(`${course?._id}:${selected}:${choiceRetry}`, fetchChoices, !!course && !!selected?.startsWith('offline'));
+  const classes = choices.data?.classes || [], teachers = choices.data?.teachers || [];
 
   useEffect(() => {
-    let active = true;
-    setLoading(true); setError(''); setCourse(null); setSelected(null);
-    const load = async () => {
-      try {
-        const { data } = await courseService.getById(slug);
-        const [cls, t, lp] = await Promise.all([
-          classService.getByCourse(data._id).catch(() => ({ data: { classes: [] } })),
-          userService.getTeachersPublic().catch(() => ({ data: { teachers: [] } })),
-          learningPathService.getByCourse(data._id).catch(() => ({ data: { learningPaths: [] } })),
-        ]);
-        if (active) {
-          setCourse(data); setClasses((cls.data.classes || []).filter(x => x.mode !== 'online')); setTeachers(t.data.teachers || []); setPaths(lp.data.learningPaths || []);
-          if ([...(data.onlineFormats || []), 'offline_class', 'offline_1v1'].includes(requestedFormat)) setSelected(requestedFormat);
-        }
-      } catch (err) { if (active) setError(err.response?.data?.message || 'Không thể tải khóa học. Vui lòng thử lại.'); }
-      finally { if (active) setLoading(false); }
-    };
-    load();
-    return () => { active = false; };
-  }, [slug, requestedFormat]);
+    setError(''); setSelected(null); setClassId(''); setTeacherId(''); setMessage('');
+  }, [slug]);
+  useEffect(() => {
+    if (course && [...(course.onlineFormats || []), 'offline_class', 'offline_1v1'].includes(requestedFormat)) setSelected(requestedFormat);
+  }, [course, requestedFormat]);
 
   const start = value => {
     if (!isAuthenticated) return navigate('/login', { state: { from: `/courses/${course.slug || course._id}` } });
@@ -87,10 +80,10 @@ export default function OnlineCourseDetail() {
     finally { setBusy(false); }
   };
 
-  if (loading) return <Skeleton className="h-80 max-w-5xl mx-auto my-10" />;
-  if (!course) return <p className="text-center p-12">{error || 'Không tìm thấy khóa học.'}</p>;
+  if (courseResult.loading) return <><SEO title="Thông tin khóa học | DAT music center" /><div role="status" aria-label="Đang tải thông tin khóa học" aria-busy="true"><Skeleton className="h-80 max-w-5xl mx-auto my-10" /></div></>;
+  if (!course) return <div className="text-center p-12 space-y-4"><SEO title="Không thể tải khóa học | DAT music center" noindex /><p>{courseResult.error || 'Không tìm thấy khóa học.'}</p><Button variant="secondary" onClick={() => setCourseRetry(value => value + 1)}>Tải lại khóa học</Button></div>;
   return <div className="page-shell space-y-8">
-    <SEO title={`${course.title} | DAT music center`} description={course.description || undefined} path={`/courses/${course.slug || course._id}`} />
+    <SEO title={`${course.title} | DAT music center`} description={course.description || undefined} path={`/courses/${course.slug || course._id}`} image={course.image} course={course} />
     <Link to="/courses" className="text-sm font-medium text-blue-600">Danh sách khóa học</Link>
     {course.image && <CourseImage src={course.image} title={course.title} loading="eager" className="aspect-[21/9] max-h-96 rounded-lg border border-border" />}
     <div className="border-b border-border pb-8 pt-3 grid lg:grid-cols-[1fr_320px] items-start gap-8 lg:gap-16"><div><p className="eyebrow">{course.category?.name || 'DAT music center'} · {course.duration || 'Lộ trình linh hoạt'}</p><h1 className="editorial-heading text-4xl sm:text-5xl">{course.title}</h1><p className="text-slate-500 mt-5">Chọn nội dung bạn thích, học theo cách phù hợp với bạn.</p></div><div className="bg-surface-muted border border-border rounded-lg p-6"><p className="text-sm text-slate-500">{course.onlineFormats?.includes('self_paced') ? 'Giá tự học video / tài liệu' : 'Học phí theo tháng'}</p><p className="text-3xl font-semibold mt-2">{course.onlineFormats?.includes('self_paced') ? `${Number(course.price || 0).toLocaleString('vi-VN')}đ` : 'Admin thông báo'}</p><a href="#study-formats" className="link-button mt-5 w-full">Chọn hình thức học</a></div></div>
@@ -109,6 +102,8 @@ export default function OnlineCourseDetail() {
     <Modal isOpen={!!selected} onClose={() => !busy && setSelected(null)} title="Đăng ký khóa học">
       <form onSubmit={submit} className="space-y-4">
         <p className="font-medium">{course.title}</p>
+        {choices.loading && <p role="status" className="text-sm text-slate-500">Đang tải lựa chọn đăng ký...</p>}
+        {choices.error && <div role="alert" className="text-red-600 text-sm"><p>{choices.error}</p><Button variant="secondary" size="sm" onClick={() => setChoiceRetry(value => value + 1)}>Tải lại lựa chọn</Button></div>}
         {selected === 'offline_class' && <label className="block">Chọn lớp<select required className="block border rounded-lg p-3 w-full mt-2" value={classId} onChange={e => setClassId(e.target.value)}><option value="">Chọn lớp còn chỗ</option>{classes.filter(c => c.status !== 'finished' && c.studentCount < c.maxStudents).map(c => <option key={c._id} value={c._id}>{c.name}</option>)}</select></label>}
         {selected === 'offline_1v1' && <><label className="block">Giảng viên<select required className="block border rounded-lg p-3 w-full mt-2" value={teacherId} onChange={e => setTeacherId(e.target.value)}><option value="">Chọn giảng viên</option>{teachers.map(t => <option key={t._id} value={t._id}>{t.name}</option>)}</select></label><Input label="Lịch rảnh" required value={preferredTime} onChange={e => setPreferredTime(e.target.value)} /></>}
         {selected && !selected.startsWith('offline') && <>
@@ -116,7 +111,7 @@ export default function OnlineCourseDetail() {
           {selected !== 'self_paced' && <label className="block text-sm">Nhu cầu / lịch rảnh của bạn<textarea required={selected === 'group'} maxLength={2000} value={message} onChange={e => setMessage(e.target.value)} className="border rounded-lg p-3 w-full mt-2" rows={4} placeholder="Mình muốn học buổi tối, trình độ mới bắt đầu..." /></label>}
         </>}
         {error && <p role="alert" className="text-red-600">{error}</p>}
-        <div className="flex flex-wrap justify-end gap-2 border-t pt-4"><Button disabled={busy} variant="secondary" onClick={() => setSelected(null)}>Quay lại</Button><Button type="submit" loading={busy}>{!isAuthenticated ? 'Đăng nhập để tiếp tục' : selected === 'group' ? 'Gửi tin nhắn cho admin' : selected?.startsWith('offline') ? 'Gửi đăng ký' : selected === 'one_to_one' ? 'Gửi đăng ký học theo tháng' : 'Tiếp tục thanh toán'}</Button></div>
+        <div className="flex flex-wrap justify-end gap-2 border-t pt-4"><Button disabled={busy} variant="secondary" onClick={() => setSelected(null)}>Quay lại</Button><Button type="submit" loading={busy} disabled={choices.loading || !!choices.error}>{!isAuthenticated ? 'Đăng nhập để tiếp tục' : selected === 'group' ? 'Gửi tin nhắn cho admin' : selected?.startsWith('offline') ? 'Gửi đăng ký' : selected === 'one_to_one' ? 'Gửi đăng ký học theo tháng' : 'Tiếp tục thanh toán'}</Button></div>
       </form>
     </Modal>
   </div>;

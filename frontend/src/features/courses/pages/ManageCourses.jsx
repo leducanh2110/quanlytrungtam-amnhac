@@ -7,18 +7,20 @@ import { onlineService } from '../../enrollments/api/online.js';
 import CourseContentEditor from '../components/CourseContentEditor.jsx';
 import CourseImage from '../components/CourseImage.jsx';
 import useRemoteData from '../../../hooks/useRemoteData.js';
+import Pagination from '../../../components/Pagination.jsx';
 import useTeacherOptions from '../../users/hooks/useTeacherOptions.js';
 import TeacherSelect from '../../users/components/TeacherSelect.jsx';
 import { Controller, useForm } from 'react-hook-form';
 import { Plus, Pencil, Trash2, Search } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
-const loadCategories = () => categoryService.getAll();
+const loadCategories = config => categoryService.getAll(config);
 
 export default function ManageCourses() {
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('');
+  const [page, setPage] = useState(1);
   const [revision, setRevision] = useState(0);
   const [error, setError] = useState('');
   const [formError, setFormError] = useState('');
@@ -54,16 +56,22 @@ export default function ManageCourses() {
   const { register, handleSubmit, reset, control, formState: { errors } } = useForm();
 
   const load = () => { setError(''); setRevision(value => value + 1); };
-  const fetchCourses = useCallback(() => courseService.getAll({ ...(query ? { search: query } : {}), ...(category ? { category } : {}) }), [query, category]);
-  const courseResult = useRemoteData(JSON.stringify([query, category, revision]), fetchCourses);
+  const fetchCourses = useCallback(async config => {
+    const response = await courseService.getAll({ page, limit: 20, ...(query ? { search: query } : {}), ...(category ? { category } : {}) }, config);
+    const lastPage = Math.max(1, response.data.totalPages ?? 1);
+    if (!config.signal.aborted && page > lastPage) setPage(current => current === page ? lastPage : current);
+    return response;
+  }, [query, category, page]);
+  const courseResult = useRemoteData(JSON.stringify([query, category, page, revision]), fetchCourses);
   const categoryResult = useRemoteData(String(revision), loadCategories);
-  const courses = courseResult.data || [];
+  const courses = courseResult.data?.courses || (Array.isArray(courseResult.data) ? courseResult.data : []);
+  const total = courseResult.data?.total ?? courses.length, totalPages = courseResult.data?.totalPages ?? 1;
   const categories = categoryResult.data || [];
   const loading = courseResult.loading;
   const categoryError = categoryResult.error;
   const loadError = error || courseResult.error;
   useEffect(() => {
-    const timer = setTimeout(() => setQuery(search.trim()), 300);
+    const timer = setTimeout(() => { setQuery(search.trim()); setPage(1); }, 300);
     return () => clearTimeout(timer);
   }, [search]);
 
@@ -116,8 +124,8 @@ export default function ManageCourses() {
 
       <div className="grid md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_220px_auto] items-end gap-4 bg-white border border-slate-200 rounded-lg p-4 sm:p-5 mb-5">
         <Input label="Tìm kiếm khóa học" aria-label="Tìm kiếm khóa học" type="search" icon={Search} maxLength={200} placeholder="Tên hoặc nội dung khóa học..." value={search} onChange={e => setSearch(e.target.value)} />
-        <Select label="Lọc theo danh mục" aria-label="Lọc theo danh mục" value={category} disabled={categoryResult.loading || !!categoryError} onChange={e => setCategory(e.target.value)} options={[{ value: '', label: 'Tất cả danh mục' }, ...categories.map(item => ({ value: item._id, label: item.name }))]} />
-        <Button variant="secondary" disabled={!search && !category} onClick={() => { setSearch(''); setQuery(''); setCategory(''); }}>Xóa bộ lọc</Button>
+        <Select label="Lọc theo danh mục" aria-label="Lọc theo danh mục" value={category} disabled={categoryResult.loading || !!categoryError} onChange={e => { setCategory(e.target.value); setPage(1); }} options={[{ value: '', label: 'Tất cả danh mục' }, ...categories.map(item => ({ value: item._id, label: item.name }))]} />
+        <Button variant="secondary" disabled={!search && !category} onClick={() => { setSearch(''); setQuery(''); setCategory(''); setPage(1); }}>Xóa bộ lọc</Button>
       </div>
 
       {success && <p role="status" className="mb-4 rounded-xl bg-green-50 p-4 text-green-700">{success}</p>}
@@ -126,7 +134,7 @@ export default function ManageCourses() {
         {categoryError && <p className="text-red-600">{categoryError}</p>}
         <Button variant="secondary" size="sm" onClick={load}>Tải lại</Button>
       </div>}
-      {!loadError && <><p role="status" className="mb-3 text-sm text-slate-500">{loading ? 'Đang tìm khóa học...' : `Tìm thấy ${courses.length} khóa học`}</p><Table columns={columns} data={courses} loading={loading} emptyMessage="Không tìm thấy khóa học phù hợp. Hãy thay đổi hoặc xóa bộ lọc." /></>}
+      {!loadError && <><p role="status" className="mb-3 text-sm text-slate-500">{loading ? 'Đang tìm khóa học...' : `Tìm thấy ${total} khóa học`}</p><Table columns={columns} data={courses} loading={loading} emptyMessage="Không tìm thấy khóa học phù hợp. Hãy thay đổi hoặc xóa bộ lọc." /><Pagination page={page} totalPages={totalPages} total={total} loading={loading} onChange={setPage} label="khóa học" /></>}
 
       <Modal isOpen={modalOpen} onClose={closeForm} title={editing ? 'Sửa khóa học' : 'Thêm khóa học mới'}>
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">

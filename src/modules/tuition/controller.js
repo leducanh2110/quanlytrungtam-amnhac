@@ -70,6 +70,8 @@ exports.checkout = endpoint(async (req, res) => {
     const fee = await owned(req);
     if (!fee) return res.status(404).json({ message: 'Không tìm thấy học phí của bạn.' });
     let order = await Checkout.findOne({ kind: 'tuition', tuition: fee._id });
+    order = await require('../payments/expiry.js').expire(order);
+    if (order?.status === 'cancelled') order = null;
     if (!order) {
         if (fee.status === 'paid') return res.status(409).json({ message: 'Học phí đã được ghi nhận. Không tạo QR để tránh nộp lại.' });
         const config = payments.paymentConfig();
@@ -89,7 +91,8 @@ exports.checkout = endpoint(async (req, res) => {
 exports.getCheckout = endpoint(async (req, res) => {
     const fee = await owned(req);
     if (!fee) return res.status(404).json({ message: 'Không tìm thấy học phí của bạn.' });
-    const order = await Checkout.findOne({ kind: 'tuition', tuition: fee._id, student: req.user.id });
+    let order = await Checkout.findOne({ kind: 'tuition', student: req.user.id, $or: [{ tuition: fee._id }, { cancelledTuition: fee._id }] }).sort({ createdAt: -1, _id: -1 });
+    order = await require('../payments/expiry.js').expire(order);
     if (!order) return res.status(404).json({ message: 'Chưa tạo mã QR cho khoản học phí này.' });
     if (order.status === 'paid') await monthly.fulfill(order);
     res.set('Cache-Control', 'no-store'); res.json(payments.serializeCheckout(order));

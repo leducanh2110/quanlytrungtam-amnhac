@@ -26,7 +26,7 @@ export default function ManageMonthlyFees() {
   const [form, setForm] = useState({ mode: 'class', classId: '', enrollmentId: '', period: periodNow(), amount: '', dueDate: '', title: '' });
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const fetchFees = useCallback(() => monthlyFeeService.list(Object.fromEntries(Object.entries(filters).filter(([, value]) => value !== ''))), [filters]);
+  const fetchFees = useCallback(config => monthlyFeeService.list(Object.fromEntries(Object.entries(filters).filter(([, value]) => value !== '')), config), [filters]);
   const result = useRemoteData(JSON.stringify([filters, revision]), fetchFees);
   const data = result.data || { fees: [], summary: {}, byClass: [], total: 0, totalPages: 0 };
   const loadTargets = useCallback(async () => {

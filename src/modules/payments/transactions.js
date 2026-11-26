@@ -48,16 +48,18 @@ async function processEvent(id) {
     try {
         if (event.direction !== 'in') return await finish('ignored', 'OUTGOING');
         if (event.references.length !== 1) return await finish('review', event.references.length ? 'AMBIGUOUS_REFERENCE' : 'REFERENCE_MISSING');
-        const order = await Checkout.findOne({ reference: event.references[0] });
+        let order = await Checkout.findOne({ reference: event.references[0] });
         if (!order) return await finish('review', 'ORDER_NOT_FOUND');
         if (order.ready === false || order.preparationAbandonedAt) return await finish('review', 'CHECKOUT_NOT_READY', order._id);
+        order = await require('./expiry.js').expire(order);
+        if (order.status === 'cancelled') return await finish('review', 'ORDER_CANCELLED', order._id);
         if (order.accountNumber !== event.accountNumber) return await finish('review', 'ACCOUNT_MISMATCH', order._id);
         if (order.amount !== event.amount) return await finish('review', 'AMOUNT_MISMATCH', order._id);
         let paid = order;
         if (order.status === 'paid' && order.transactionId !== event._id) return await finish('review', 'ALREADY_PAID', order._id);
         if (order.status === 'pending') {
             try {
-                paid = await Checkout.findOneAndUpdate({ _id: order._id, status: 'pending', ready: { $ne: false } }, {
+                paid = await Checkout.findOneAndUpdate({ _id: order._id, status: 'pending', ready: { $ne: false }, ...require('./expiry.js').payable(new Date()) }, {
                     $set: { status: 'paid', paidAt: new Date(), transactionId: event._id },
                 }, { returnDocument: 'after' });
             } catch (error) {
@@ -65,13 +67,14 @@ async function processEvent(id) {
                 return await finish('review', 'TRANSACTION_REUSED', order._id);
             }
             if (!paid) {
-                paid = await Checkout.findById(order._id);
+                paid = await require('./expiry.js').expire(await Checkout.findById(order._id));
+                if (paid?.status === 'cancelled') return await finish('review', 'ORDER_CANCELLED', order._id);
                 if (paid?.status !== 'paid' || paid.transactionId !== event._id) return await finish('review', 'ALREADY_PAID', order._id);
             }
         }
         // Replay after a crash between recording payment and granting access.
         await require('./service.js').fulfill(paid);
-        await finish('matched', order.expiresAt && order.expiresAt < now ? 'PAID_LATE' : 'PAID', order._id);
+        await finish('matched', 'PAID', order._id);
     } catch (error) {
         await Transaction.updateOne(owned, { $set: { state: 'failed', reason: 'PROCESSING_RETRY', nextAttemptAt: new Date(Date.now() + 30000) },
             $unset: { lockToken: 1, lockUntil: 1 } }).catch(() => {});

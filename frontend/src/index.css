@@ -149,3 +149,8 @@
 ::-webkit-scrollbar-thumb:hover { background: #969d91; }
 @media (min-width: 640px) { .page-shell { padding-inline: 2rem; } }
 @media (max-width: 639px) { .page-shell { padding-top: 2rem; padding-bottom: 3rem; } }
+/* Keep mobile form text legible even when Tailwind's text-sm utility is used. */
+@media (max-width: 767px) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']), select, textarea { font-size: 16px; }
+  .motion-button { min-height: 44px; }
+}

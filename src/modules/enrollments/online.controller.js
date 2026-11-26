@@ -51,10 +51,11 @@ exports.request = endpoint(async (req, res) => {
 });
 
 exports.mine = endpoint(async (req, res) => {
+    await require('../payments/expiry.js').expireDue({ student: req.user.id });
     const enrollments = await Enrollment.find({ student: req.user.id, enrollmentType: { $in: Object.values(TYPES) } })
         .populate('course', 'title price duration').populate('classId', 'name schedule teacher mode').sort({ createdAt: -1 });
-    const orders = await Checkout.find({ student: req.user.id, ready: { $ne: false } });
-    const byEnrollment = new Map(orders.flatMap(order => (order.kind === 'cart' ? order.enrollments : [order.enrollment])
+    const orders = await Checkout.find({ student: req.user.id, ready: { $ne: false } }).sort({ createdAt: 1, _id: 1 });
+    const byEnrollment = new Map(orders.flatMap(order => (order.kind === 'cart' ? order.enrollments : [order.enrollment || order.cancelledEnrollment])
         .map(id => [String(id), payments.serializeCheckout(order)])));
     const live = enrollments.some(item => ['online_1v1', 'online_group'].includes(item.enrollmentType));
     const debts = live ? await require('../tuition/access.js').debts(req.user.id) : [];
@@ -70,7 +71,9 @@ exports.checkout = endpoint(async (req, res) => {
         code: 'MONTHLY_TUITION', message: 'Hình thức này đóng học phí theo tháng. Vui lòng xem thông báo học phí của admin.', paymentPath: '/student/tuition',
     });
     if (enrollment.enrollmentType === 'online_group' && !enrollment.classId) return fail(res, 409, 'Admin sẽ tư vấn và xếp lớp trước khi thanh toán.');
-    let order = await Checkout.findOne({ student: req.user.id, preparationAbandonedAt: null, $or: [{ enrollment: enrollment._id }, { enrollments: enrollment._id }] });
+    let order = await Checkout.findOne({ student: req.user.id, status: { $ne: 'cancelled' }, preparationAbandonedAt: null, $or: [{ enrollment: enrollment._id }, { enrollments: enrollment._id }] });
+    order = await require('../payments/expiry.js').expire(order);
+    if (order?.status === 'cancelled') order = null;
     const couponCode = req.body?.couponCode?.trim().toUpperCase();
     if (order && couponCode && order.couponCode !== couponCode) return fail(res, 409, 'QR đã tạo được giữ nguyên số tiền. Không thể đổi mã cho đơn này.');
     if (!order) {
@@ -89,7 +92,7 @@ exports.checkout = endpoint(async (req, res) => {
             });
         } catch (error) {
             if (error.code !== 11000) throw error;
-            order = await Checkout.findOne({ student: req.user.id, preparationAbandonedAt: null, $or: [{ enrollment: enrollment._id }, { enrollments: enrollment._id }] });
+            order = await Checkout.findOne({ student: req.user.id, status: { $ne: 'cancelled' }, preparationAbandonedAt: null, $or: [{ enrollment: enrollment._id }, { enrollments: enrollment._id }] });
             if (!order) throw error;
         }
     }
@@ -157,10 +160,11 @@ exports.adminContent = endpoint(async (req, res) => {
 exports.adminOrders = endpoint(async (req, res) => {
     const orders = await Checkout.find({ kind: { $in: ['course', 'cart'] }, ready: { $ne: false } }).populate('student', 'name email')
         .populate({ path: 'enrollment', select: 'course enrollmentType activatedAt', populate: { path: 'course', select: 'title' } })
+        .populate({ path: 'cancelledEnrollment', select: 'course enrollmentType activatedAt', populate: { path: 'course', select: 'title' } })
         .sort({ createdAt: -1 }).limit(500);
     res.json(orders.map(order => ({ ...payments.serializeCheckout(order), student: order.student,
-        emailAttempts: order.emailAttempts, course: order.enrollment?.course,
-        enrollmentType: order.enrollment?.enrollmentType, activatedAt: order.enrollment?.activatedAt })));
+        emailAttempts: order.emailAttempts, course: (order.enrollment || order.cancelledEnrollment)?.course,
+        enrollmentType: (order.enrollment || order.cancelledEnrollment)?.enrollmentType, activatedAt: (order.enrollment || order.cancelledEnrollment)?.activatedAt })));
 });
 
 exports.conversations = endpoint(async (req, res) => {

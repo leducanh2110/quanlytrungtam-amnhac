@@ -1,78 +1,40 @@
-// ================================================================
-// MIDDLEWARE XỬ LÝ LỖI TẬP TRUNG
-// Bắt tất cả lỗi từ controller/middleware, trả response thống nhất
-// ================================================================
+const { randomUUID } = require('node:crypto');
 
-// Xử lý route không tồn tại (404)
 const notFound = (req, res, next) => {
-    const error = new Error(`Không tìm thấy: ${req.originalUrl}`);
     res.status(404);
-    next(error);
+    next(Object.assign(new Error('Không tìm thấy đường dẫn.'), { status: 404 }));
 };
 
-// Xử lý lỗi tập trung
 const errorHandler = (err, req, res, next) => {
-    // Nếu status vẫn là 200 (chưa set) thì đổi thành 500
-    let statusCode = err.status || (res.statusCode === 200 ? 500 : res.statusCode);
-    let message = err.message;
-
-    // ================================================================
-    // XỬ LÝ CÁC LOẠI LỖI MONGOOSE CỤ THỂ
-    // ================================================================
-
-    // Lỗi Mongoose: CastError (ID không hợp lệ)
-    if (err.name === 'CastError' && err.kind === 'ObjectId') {
-        statusCode = 400;
-        message = 'ID không hợp lệ!';
-    }
-
-    // Lỗi Mongoose: Duplicate key (trùng unique field)
-    if (err.code === 11000) {
-        statusCode = 400;
-        const field = Object.keys(err.keyValue).join(', ');
-        message = `Giá trị trùng lặp cho trường: ${field}`;
-    }
-
-    // Lỗi Mongoose: Validation Error
-    if (err.name === 'ValidationError') {
-        statusCode = 400;
-        const messages = Object.values(err.errors).map((e) => e.message);
-        message = messages.join('. ');
-    }
-
-    // Lỗi JWT: Token expired
-    if (err.name === 'TokenExpiredError') {
-        statusCode = 401;
-        message = 'Token đã hết hạn! Vui lòng đăng nhập lại.';
-    }
-
-    // Lỗi JWT: Token không hợp lệ
-    if (err.name === 'JsonWebTokenError') {
-        statusCode = 401;
-        message = 'Token không hợp lệ!';
-    }
-
-    // Lỗi Multer: File quá lớn
+    if (res.headersSent) return next(err);
+    const candidate = Number(err.status || err.statusCode || (res.statusCode >= 400 ? res.statusCode : 500));
+    let statusCode = Number.isInteger(candidate) && candidate >= 400 && candidate <= 599 ? candidate : 500;
+    let message = err.message || 'Yêu cầu không thành công.';
+    if (err.name === 'CastError') { statusCode = 400; message = 'ID hoặc giá trị không hợp lệ!'; }
+    if (err.code === 11000) { statusCode = 400; message = 'Dữ liệu trùng lặp. Vui lòng kiểm tra lại.'; }
+    if (err.name === 'ValidationError') { statusCode = 400; message = 'Dữ liệu không hợp lệ. Vui lòng kiểm tra các trường đã nhập.'; }
+    if (err.name === 'TokenExpiredError') { statusCode = 401; message = 'Token đã hết hạn! Vui lòng đăng nhập lại.'; }
+    if (err.name === 'JsonWebTokenError') { statusCode = 401; message = 'Token không hợp lệ!'; }
     if (err.code === 'LIMIT_FILE_SIZE') {
         statusCode = 400;
         message = req.originalUrl?.startsWith('/api/about') ? 'Ảnh giới thiệu tối đa 5 MB.' : req.originalUrl?.startsWith('/api/courses') ? 'Ảnh khóa học tối đa 5 MB.' : req.originalUrl?.startsWith('/api/auth/avatar') ? 'Ảnh đại diện tối đa 2MB.' : req.originalUrl?.startsWith('/api/tabs/')
-            ? 'File quá lớn! Giới hạn tài liệu tab là 15MB.'
-            : 'File quá lớn! Giới hạn 50MB.';
-    }
+            ? 'File quá lớn! Giới hạn tài liệu tab là 15MB.' : 'File quá lớn! Giới hạn 50MB.';
+    } else if (err.name === 'MulterError') { statusCode = 400; message = 'Tệp tải lên không hợp lệ.'; }
+    if (err.message?.includes('Loại file không được hỗ trợ')) { statusCode = 400; message = 'Loại file không được hỗ trợ.'; }
+    if (err.type === 'entity.parse.failed') { statusCode = 400; message = 'Dữ liệu JSON không hợp lệ.'; }
+    if (err.type === 'entity.too.large') { statusCode = 413; message = 'Dữ liệu yêu cầu quá lớn.'; }
 
-    // Lỗi Multer: Loại file không hỗ trợ
-    if (err.message && err.message.includes('Loại file không được hỗ trợ')) {
-        statusCode = 400;
+    let requestId;
+    if (statusCode >= 500) {
+        requestId = randomUUID();
+        // Log only an allowlisted category. Messages, stacks, URLs, request data
+        // and provider responses may contain private links or credentials.
+        const names = new Set(['MongoNetworkError', 'MongoServerError', 'MongoServerSelectionError', 'ValidationError', 'TypeError']);
+        console.error(`[api] ${JSON.stringify({ requestId, status: statusCode, category: names.has(err.name) ? err.name : 'InternalError' })}`);
+        if (!err.expose) message = 'Hệ thống tạm thời không xử lý được yêu cầu. Vui lòng thử lại sau.';
     }
-
-    // ================================================================
-    // RESPONSE
-    // ================================================================
-    res.status(statusCode).json({
-        message,
-        // Chỉ hiện stack trace khi ở môi trường development
-        stack: process.env.NODE_ENV === 'production' ? undefined : err.stack,
-    });
+    res.status(statusCode).json({ message, ...(requestId ? { requestId } : {}),
+        ...(process.env.NODE_ENV === 'development' ? { stack: err.stack } : {}) });
 };
 
 module.exports = { notFound, errorHandler };

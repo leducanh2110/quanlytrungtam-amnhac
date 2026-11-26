@@ -17,7 +17,9 @@ async function selection(id, allowEmpty = false) {
 async function resolve(records, nameField, keepLegacy = false) {
     const rows = records.map(plain);
     if (!rows.some(row => row.teacherId || row[nameField])) return rows;
-    const teachers = await User.find({ role: 'teacher' }).select('_id name');
+    const legacy = rows.some(row => !row.teacherId && row[nameField]);
+    const ids = [...new Set(rows.filter(row => row.teacherId).map(row => String(row.teacherId)))];
+    const teachers = await User.find({ role: 'teacher', ...(!legacy ? { _id: { $in: ids } } : {}) }).select('_id name');
     const byId = new Map(teachers.map(item => [String(item._id), item]));
     const byName = new Map();
     for (const item of teachers) {

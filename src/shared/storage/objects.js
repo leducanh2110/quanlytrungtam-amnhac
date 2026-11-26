@@ -2,6 +2,8 @@ const path = require('node:path');
 const fs = require('node:fs');
 const paths = require('../../config/paths.js');
 const failure = () => Object.assign(new Error('File storage temporarily unavailable.'), { status: 503 });
+const missingObject = error => error.name !== 'NoSuchBucket'
+    && (error.$metadata?.httpStatusCode === 404 || ['NoSuchKey', 'NotFound'].includes(error.name));
 const configError = names => Object.assign(new Error('Invalid storage configuration names: ' + names.join(', ')), { code: 'CONFIG_INVALID', configNames: names });
 function enabled() {
     const mode = process.env.FILE_STORAGE || (process.env.NODE_ENV === 'production' ? 'b2' : 'local');
@@ -17,12 +19,23 @@ function validate() {
     try { url = new URL(process.env.B2_ENDPOINT); } catch { throw configError(['B2_ENDPOINT']); }
     if (url.protocol !== 'https:' || url.hostname !== `s3.${process.env.B2_REGION}.backblazeb2.com` || url.username || url.password || url.search || url.hash || url.pathname !== '/') throw configError(['B2_ENDPOINT', 'B2_REGION']);
 }
+let sharedClient, configuration;
+const metadata = new Map(), pendingHeads = new Map();
+function close() {
+    sharedClient?.destroy(); sharedClient = undefined; configuration = undefined;
+    metadata.clear(); pendingHeads.clear();
+}
 function client() {
     validate();
+    const current = JSON.stringify(['B2_ENDPOINT', 'B2_REGION', 'B2_BUCKET_NAME', 'B2_KEY_ID', 'B2_APPLICATION_KEY'].map(name => process.env[name]));
+    if (sharedClient && configuration === current) return sharedClient;
+    close();
     const { S3Client } = require('@aws-sdk/client-s3');
-    return new S3Client({ endpoint: process.env.B2_ENDPOINT, region: process.env.B2_REGION, forcePathStyle: true,
+    sharedClient = new S3Client({ endpoint: process.env.B2_ENDPOINT, region: process.env.B2_REGION, forcePathStyle: true,
         credentials: { accessKeyId: process.env.B2_KEY_ID, secretAccessKey: process.env.B2_APPLICATION_KEY },
         requestChecksumCalculation: 'WHEN_REQUIRED', responseChecksumValidation: 'WHEN_REQUIRED', maxAttempts: 3 });
+    configuration = current;
+    return sharedClient;
 }
 function key(file) {
     const target = path.resolve(file);
@@ -36,16 +49,20 @@ async function send(command) {
     const connection = client();
     try { return await connection.send(command); }
     catch (error) {
-        if (error.name !== 'NoSuchBucket' && (error.$metadata?.httpStatusCode === 404 || ['NoSuchKey', 'NotFound'].includes(error.name))) return null;
+        if (missingObject(error)) return null;
         throw failure();
-    } finally { connection.destroy(); }
+    }
 }
 async function put(file, body, size, mime) {
     if (!enabled()) return;
     const { PutObjectCommand } = require('@aws-sdk/client-s3');
-    const result = await send(new PutObjectCommand({ Bucket: process.env.B2_BUCKET_NAME, Key: key(file), Body: body,
-        ContentLength: size, ContentType: mime || 'application/octet-stream' }));
-    if (!result) throw failure();
+    const objectKey = key(file);
+    metadata.delete(objectKey); pendingHeads.delete(objectKey);
+    try {
+        const result = await send(new PutObjectCommand({ Bucket: process.env.B2_BUCKET_NAME, Key: objectKey, Body: body,
+            ContentLength: size, ContentType: mime || 'application/octet-stream' }));
+        if (!result) throw failure();
+    } finally { metadata.delete(objectKey); pendingHeads.delete(objectKey); }
 }
 async function persist(file, mime) {
     if (!enabled()) return;
@@ -61,7 +78,26 @@ async function persist(file, mime) {
 async function remote(file) {
     if (!enabled()) return null;
     const { HeadObjectCommand } = require('@aws-sdk/client-s3');
-    return send(new HeadObjectCommand({ Bucket: process.env.B2_BUCKET_NAME, Key: key(file) }));
+    client(); // Validate settings and clear metadata when the configuration changes.
+    const objectKey = key(file);
+    const command = new HeadObjectCommand({ Bucket: process.env.B2_BUCKET_NAME, Key: objectKey });
+    // Only public images use the bounded cache. Paid files, authorization and
+    // signed URLs are always checked/generated for the current request.
+    if (!/^uploads\/(avatars|about|course-images)\//.test(objectKey)) return send(command);
+    const cached = metadata.get(objectKey);
+    if (cached?.until > Date.now()) return cached.value;
+    metadata.delete(objectKey);
+    if (pendingHeads.has(objectKey)) return pendingHeads.get(objectKey);
+    if (pendingHeads.size >= 256) return send(command);
+    const pending = send(command).then(value => {
+        if (value && pendingHeads.get(objectKey) === pending) {
+            if (metadata.size >= 256) metadata.delete(metadata.keys().next().value);
+            metadata.set(objectKey, { value, until: Date.now() + 60000 });
+        }
+        return value;
+    }).finally(() => { if (pendingHeads.get(objectKey) === pending) pendingHeads.delete(objectKey); });
+    pendingHeads.set(objectKey, pending);
+    return pending;
 }
 async function exists(file) { return enabled() ? !!await remote(file) || fs.existsSync(file) : fs.existsSync(file); }
 async function signed(file, disposition, mime) {
@@ -70,7 +106,7 @@ async function signed(file, disposition, mime) {
     const connection = client();
     try { return await getSignedUrl(connection, new GetObjectCommand({ Bucket: process.env.B2_BUCKET_NAME, Key: key(file), ResponseCacheControl: 'private, no-store',
         ...(disposition ? { ResponseContentDisposition: disposition } : {}), ...(mime ? { ResponseContentType: mime } : {}),
-    }), { expiresIn: 60 }); } catch { throw failure(); } finally { connection.destroy(); }
+    }), { expiresIn: 60 }); } catch { throw failure(); }
 }
 async function redirect(req, res, file) {
     if (!await remote(file)) return false;
@@ -80,8 +116,7 @@ async function redirect(req, res, file) {
     res.set({ 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' }); res.redirect(307, url); return true;
 }
 async function video(req, res, file) {
-    const info = await remote(file);
-    if (!info) return false;
+    if (!enabled()) return false;
     // Keep the original authorized URL for every seek/range request. A video
     // player must not get stuck on an expired redirect halfway through a lesson.
     const connection = client();
@@ -97,9 +132,10 @@ async function video(req, res, file) {
         else await require('node:stream/promises').pipeline(result.Body, res);
         return true;
     } catch (error) {
+        if (missingObject(error)) return false;
         if (error.$metadata?.httpStatusCode === 416) throw Object.assign(new Error('Invalid byte range.'), { status: 416 });
         throw failure();
-    } finally { connection.destroy(); }
+    }
 }
 async function attachment(file, filename, budget) {
     const info = await remote(file);
@@ -117,6 +153,6 @@ async function attachment(file, filename, budget) {
         const bytes = await result.Body.transformToByteArray();
         if (bytes.length > budget) throw failure();
         return { size: bytes.length, attachment: { filename, content: Buffer.from(bytes) } };
-    } catch { throw failure(); } finally { connection.destroy(); }
+    } catch { throw failure(); }
 }
-module.exports = { enabled, validate, key, put, persist, remote, exists, signed, redirect, video, attachment };
+module.exports = { enabled, validate, key, put, persist, remote, exists, signed, redirect, video, attachment, close };
