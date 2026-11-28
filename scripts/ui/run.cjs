@@ -125,8 +125,13 @@ async function main() {
     state.about = { settings: { headline: 'Một nơi để bắt đầu. Một hành trình để tiến bộ.', introduction: 'Từ hợp âm đầu tiên đến bài hát bạn yêu.', teamTitle: 'Đội ngũ giảng viên', teamIntroduction: '' }, photos: [], instructors: [] };
     state.aboutFiles = new Map(); state.aboutAdminRequests = 0; let aboutId = 2000;
     const aboutSort = values => values.slice().sort((a, b) => a.order - b.order || a._id.localeCompare(b._id));
-    app.get('/api/about', (req, res) => state.failAbout ? res.status(503).json({ message: 'Không thể tải giới thiệu thử nghiệm.' }) : res.json({ settings: state.about.settings, photos: aboutSort(state.about.photos.filter(item => item.isVisible)), instructors: aboutSort(state.about.instructors.filter(item => item.isVisible)) }));
+    app.get('/api/about', (req, res) => {
+        if (state.aboutHtml || (state.aboutSlashHtml && req.path.endsWith('/'))) return res.type('html').send('<!doctype html><div id="root"></div>');
+        if (state.failAbout) return res.status(503).json({ message: 'Không thể tải giới thiệu thử nghiệm.' });
+        res.json({ settings: state.about.settings, photos: aboutSort(state.about.photos.filter(item => item.isVisible)), instructors: aboutSort(state.about.instructors.filter(item => item.isVisible)) });
+    });
     app.get('/uploads/about/:filename', (req, res) => {
+        if (state.failImageVariants && req.query.w) return res.sendStatus(503);
         const file = state.aboutFiles.get(req.path); if (!file) return res.sendStatus(404);
         res.type(file.type).send(file.buffer);
     });
@@ -665,6 +670,10 @@ async function main() {
         }
         if (process.argv.includes('--auth-controls')) {
             await view('/'); await require('./scenarios/auth-controls.cjs')({ send, evaluate, view, wait, fill, pass, courses });
+            assert.deepEqual(exceptions, []); await send('Browser.close'); closed = true; return;
+        }
+        if (process.argv.includes('--public-performance')) {
+            await view('/'); await require('./scenarios/public-performance.cjs')({ send, evaluate, view, wait, pass, state, coursePhoto });
             assert.deepEqual(exceptions, []); await send('Browser.close'); closed = true; return;
         }
         if (process.argv.includes('--customer-roles')) {

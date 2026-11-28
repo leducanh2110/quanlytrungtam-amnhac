@@ -4,11 +4,11 @@ import { Badge, Card } from '../../../components/ui/index.jsx';
 import AddToCartButton from '../../cart/components/AddToCartButton.jsx';
 import CourseImage from './CourseImage.jsx';
 
-export default function CourseCard({ course }) {
+export default function CourseCard({ course, priority = false }) {
   const selfPaced = (course.onlineFormats || ['self_paced']).includes('self_paced');
   const detailUrl = `/courses/${course.slug || course._id}`;
   return <Card hover className="h-full flex flex-col overflow-hidden">
-    <Link to={detailUrl} aria-label={`Xem khóa học ${course.title}`}><CourseImage src={course.image} title={course.title} className="aspect-video border-b border-border" /></Link>
+    <Link to={detailUrl} aria-label={`Xem khóa học ${course.title}`}><CourseImage src={course.image} title={course.title} loading={priority ? 'eager' : 'lazy'} className="aspect-video border-b border-border" /></Link>
     <div className="p-5 sm:p-6 flex flex-1 flex-col">
     <div className="flex justify-between items-center gap-3 pb-5 mb-5 border-b border-border"><span className="text-[10px] font-medium tracking-widest uppercase text-primary">{course.category?.name || 'DAT music center'}</span>
       <Link to={detailUrl} aria-label={`Xem chi tiết khóa học ${course.title}`} title={`Xem chi tiết: ${course.title}`} className="icon-motion inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-primary-light hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"><ArrowUpRight size={18} strokeWidth={1.4} aria-hidden="true" /></Link>

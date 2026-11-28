@@ -85,6 +85,8 @@ test('official route compiler preserves nested API/uploads paths and SPA reload 
     const compiled = getTransformedRoutes(vercel()); assert.equal(compiled.error, null);
     const cases = [
         ['/api/auth/login', '$RENDER_BACKEND_URL/api/auth/login'],
+        ['/api/about/', '$RENDER_BACKEND_URL/api/about'],
+        ['/api/online/webhook/sepay/', '$RENDER_BACKEND_URL/api/online/webhook/sepay'],
         ['/api/tabs/delivery/123/tab?token=fixture&item=456', '$RENDER_BACKEND_URL/api/tabs/delivery/123/tab?token=fixture&item=456'],
         ['/uploads/course-images/fixture.jpg', '$RENDER_BACKEND_URL/uploads/course-images/fixture.jpg'],
         ['/sitemap.xml', '$RENDER_BACKEND_URL/api/seo/sitemap.xml'],
@@ -108,6 +110,9 @@ test('Vercel noindex headers cover private routes before JavaScript without hidi
         '/consultations', '/course-consultations', '/tabs/orders/123']) assert.equal(headers(route)['X-Robots-Tag'], 'noindex, nofollow', route);
     for (const route of ['/', '/courses', '/courses/guitar', '/tabs', '/about', '/sitemap.xml', '/robots.txt']) assert.equal(headers(route)['X-Robots-Tag'], undefined, route);
     assert.equal(headers('/api/auth/login')['Cache-Control'], 'private, no-store');
+    assert.equal(headers('/uploads/about/fixture.png')['x-vercel-enable-rewrite-caching'], '1');
+    assert.equal(headers('/uploads/about/fixture.png')['Cache-Control'], undefined, 'public/private image caching is decided by the authorized backend response');
+    assert.equal(headers('/uploads/material-files/private.pdf')['x-vercel-enable-rewrite-caching'], undefined);
 });
 
 function preflight(origin) {

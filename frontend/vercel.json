@@ -21,6 +21,11 @@
       "env": ["RENDER_BACKEND_URL"]
     },
     {
+      "source": "/api/:path*/",
+      "destination": "$RENDER_BACKEND_URL/api/:path*",
+      "env": ["RENDER_BACKEND_URL"]
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }
@@ -31,8 +36,8 @@
       "headers": [{ "key": "Cache-Control", "value": "private, no-store" }]
     },
     {
-      "source": "/uploads/:path*",
-      "headers": [{ "key": "Cache-Control", "value": "private, no-store" }]
+      "source": "/uploads/:folder(about|course-images|tab-images|avatars)/:filename",
+      "headers": [{ "key": "x-vercel-enable-rewrite-caching", "value": "1" }]
     },
     {
       "source": "/:section(api|uploads|admin|student|teacher|dashboard|profile|consultations|course-consultations|cart|activate|contact|login|register|forgot-password|reset-password|verify-email)/:path*",

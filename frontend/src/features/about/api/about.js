@@ -4,7 +4,17 @@ import api from '../../../lib/http.js';
 const publicClient = axios.create({ baseURL: '/api/about', timeout: 60000 });
 const fields = { photos: ['caption', 'order', 'isVisible'], instructors: ['teacherId', 'specialty', 'biography', 'order', 'isVisible'] };
 export const aboutService = {
-  get: config => publicClient.get('/', config),
+  get: async config => {
+    const response = await publicClient.get('', config);
+    const value = response.data;
+    if (!value || typeof value !== 'object' || !value.settings || typeof value.settings !== 'object'
+        || Array.isArray(value.settings) || !Array.isArray(value.photos) || !Array.isArray(value.instructors)) {
+      throw Object.assign(new Error('About API returned an invalid response.'), { response: { data: {
+        message: 'Không thể tải giới thiệu trung tâm: API trả dữ liệu không hợp lệ. Vui lòng thử lại hoặc liên hệ quản trị viên.',
+      } } });
+    }
+    return response;
+  },
   admin: config => api.get('/about/admin', config),
   settings: data => api.put('/about/admin', data),
   save: (type, id, values, image) => {

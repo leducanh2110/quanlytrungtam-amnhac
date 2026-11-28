@@ -111,7 +111,7 @@ export default function CourseList() {
         <div className="space-y-4">
           <p role="status" className="text-sm text-gray-500">Tìm thấy {total} khóa học</p>
           <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-5">
-          {courses.map(course => <CourseCard key={course._id} course={course} />)}
+          {courses.map((course, index) => <CourseCard key={course._id} course={course} priority={index === 0} />)}
           </div>
           <Pagination page={filters.page} totalPages={totalPages} total={total} loading={loading} label="khóa học" onChange={page => setFilters(current => ({ ...current, page }))} />
         </div>

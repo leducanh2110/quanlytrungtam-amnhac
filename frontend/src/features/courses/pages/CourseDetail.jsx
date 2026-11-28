@@ -85,7 +85,7 @@ export default function OnlineCourseDetail() {
   return <div className="page-shell space-y-8">
     <SEO title={`${course.title} | DAT music center`} description={course.description || undefined} path={`/courses/${course.slug || course._id}`} image={course.image} course={course} />
     <Link to="/courses" className="text-sm font-medium text-blue-600">Danh sách khóa học</Link>
-    {course.image && <CourseImage src={course.image} title={course.title} loading="eager" className="aspect-[21/9] max-h-96 rounded-lg border border-border" />}
+    {course.image && <CourseImage src={course.image} title={course.title} loading="eager" sizes="(min-width: 1280px) 1280px, 100vw" className="aspect-[21/9] max-h-96 rounded-lg border border-border" />}
     <div className="border-b border-border pb-8 pt-3 grid lg:grid-cols-[1fr_320px] items-start gap-8 lg:gap-16"><div><p className="eyebrow">{course.category?.name || 'DAT music center'} · {course.duration || 'Lộ trình linh hoạt'}</p><h1 className="editorial-heading text-4xl sm:text-5xl">{course.title}</h1><p className="text-slate-500 mt-5">Chọn nội dung bạn thích, học theo cách phù hợp với bạn.</p></div><div className="bg-surface-muted border border-border rounded-lg p-6"><p className="text-sm text-slate-500">{course.onlineFormats?.includes('self_paced') ? 'Giá tự học video / tài liệu' : 'Học phí theo tháng'}</p><p className="text-3xl font-semibold mt-2">{course.onlineFormats?.includes('self_paced') ? `${Number(course.price || 0).toLocaleString('vi-VN')}đ` : 'Admin thông báo'}</p><a href="#study-formats" className="link-button mt-5 w-full">Chọn hình thức học</a></div></div>
     {error && <p role="alert" className="text-red-600">{error}</p>}
     <PublicCourseTrial key={course._id} courseId={course._id} />

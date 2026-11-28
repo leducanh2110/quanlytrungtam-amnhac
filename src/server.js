@@ -24,6 +24,7 @@ async function start() {
         server.close(); server.closeAllConnections(); clearInterval(cleanupTimer);
         await Promise.all([emailTimer?.stop(), noticeTimer?.stop()]);
         require('./shared/storage/objects.js').close();
+        require('./shared/storage/public-images.js').clear();
         await require('mongoose').disconnect();
         process.removeListener('SIGTERM', stop); process.removeListener('SIGINT', stop);
     })();

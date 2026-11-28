@@ -45,9 +45,9 @@ function key(file) {
         && !/^uploads\/[^/]+$/.test(relative)) throw failure();
     return relative;
 }
-async function send(command) {
+async function send(command, options) {
     const connection = client();
-    try { return await connection.send(command); }
+    try { return await connection.send(command, options); }
     catch (error) {
         if (missingObject(error)) return null;
         throw failure();
@@ -100,6 +100,34 @@ async function remote(file) {
     return pending;
 }
 async function exists(file) { return enabled() ? !!await remote(file) || fs.existsSync(file) : fs.existsSync(file); }
+// Only generated, already-public images may be read for cacheable derivatives.
+// This is intentionally separate from paid files and their signed downloads.
+async function imageBytes(file) {
+    if (!/^uploads\/(avatars|about|course-images|tab-images)\/[a-f0-9-]{36}\.(jpg|png|webp)$/.test(key(file))) throw failure();
+    const max = 10 * 1024 * 1024;
+    if (enabled()) {
+        const { GetObjectCommand } = require('@aws-sdk/client-s3');
+        const result = await send(new GetObjectCommand({ Bucket: process.env.B2_BUCKET_NAME, Key: key(file) }),
+            { abortSignal: AbortSignal.timeout(15000) });
+        if (result) {
+            try {
+                if (result.ContentLength > max) throw failure();
+                const chunks = []; let length = 0;
+                for await (const chunk of result.Body) {
+                    length += chunk.length;
+                    if (length > max) throw failure();
+                    chunks.push(Buffer.from(chunk));
+                }
+                return Buffer.concat(chunks, length);
+            } catch { throw failure(); } finally { result.Body?.destroy?.(); }
+        }
+    }
+    try {
+        const info = await fs.promises.stat(file);
+        if (!info.isFile() || info.size > max) throw failure();
+        return await fs.promises.readFile(file);
+    } catch (error) { if (error.code === 'ENOENT') return null; throw failure(); }
+}
 async function signed(file, disposition, mime) {
     const { GetObjectCommand } = require('@aws-sdk/client-s3');
     const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
@@ -155,4 +183,4 @@ async function attachment(file, filename, budget) {
         return { size: bytes.length, attachment: { filename, content: Buffer.from(bytes) } };
     } catch { throw failure(); }
 }
-module.exports = { enabled, validate, key, put, persist, remote, exists, signed, redirect, video, attachment, close };
+module.exports = { enabled, validate, key, put, persist, remote, exists, imageBytes, signed, redirect, video, attachment, close };
