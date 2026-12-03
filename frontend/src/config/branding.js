@@ -1,1 +1,1 @@
-export const BRAND_NAME = 'DAT music center';
+export const BRAND_NAME = 'DAT Music Center';

@@ -90,7 +90,7 @@ test('official route compiler preserves nested API/uploads paths and SPA reload 
         ['/api/tabs/delivery/123/tab?token=fixture&item=456', '$RENDER_BACKEND_URL/api/tabs/delivery/123/tab?token=fixture&item=456'],
         ['/uploads/course-images/fixture.jpg', '$RENDER_BACKEND_URL/uploads/course-images/fixture.jpg'],
         ['/sitemap.xml', '$RENDER_BACKEND_URL/api/seo/sitemap.xml'],
-        ['/student/orders', '/index.html'], ['/courses/guitar', '/index.html'], ['/activate', '/index.html'],
+        ['/', '/index.html'], ['/student/orders', '/spa.html'], ['/courses/guitar', '/spa.html'], ['/activate', '/spa.html'],
     ];
     for (const [input, expected] of cases) {
         const url = new URL(input, 'https://frontend.example.test');
@@ -107,7 +107,7 @@ test('Vercel noindex headers cover private routes before JavaScript without hidi
     const headers = pathname => Object.assign({}, ...compiled.routes.filter(route => route.headers && new RegExp(route.src).test(pathname)).map(route => route.headers));
     for (const route of ['/api/auth/login', '/uploads/material-files/private.pdf', '/admin/courses', '/student/orders', '/teacher/classes', '/cart',
         '/activate', '/contact', '/contact/request', '/login', '/register', '/reset-password', '/forgot-password', '/verify-email', '/profile', '/dashboard',
-        '/consultations', '/course-consultations', '/tabs/orders/123']) assert.equal(headers(route)['X-Robots-Tag'], 'noindex, nofollow', route);
+        '/consultations', '/course-consultations', '/tabs/orders/123', '/index.html', '/spa.html']) assert.equal(headers(route)['X-Robots-Tag'], 'noindex, nofollow', route);
     for (const route of ['/', '/courses', '/courses/guitar', '/tabs', '/about', '/sitemap.xml', '/robots.txt']) assert.equal(headers(route)['X-Robots-Tag'], undefined, route);
     assert.equal(headers('/api/auth/login')['Cache-Control'], 'private, no-store');
     assert.equal(headers('/uploads/about/fixture.png')['x-vercel-enable-rewrite-caching'], '1');

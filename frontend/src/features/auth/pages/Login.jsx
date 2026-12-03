@@ -58,7 +58,7 @@ export default function Login() {
 
   return (
     <AuthLayout title="Đăng nhập" description="Tiếp tục hành trình âm nhạc của bạn.">
-      <SEO title="Đăng nhập | DAT music center" />
+      <SEO title="Đăng nhập | DAT Music Center" />
         <div className="space-y-5">
           {location.state?.message && <p role="status" className="mb-4 text-sm text-green-700">{location.state.message}</p>}
           {verifyEmail && <Link className="mb-4 block text-sm text-blue-600" to="/verify-email" state={{ email: verifyEmail, from }}>Gửi lại email xác thực →</Link>}

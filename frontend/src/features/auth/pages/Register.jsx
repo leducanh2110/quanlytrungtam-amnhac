@@ -38,7 +38,7 @@ export default function Register() {
 
   return (
     <AuthLayout title="Tạo tài khoản" description="Bắt đầu với một tài khoản dành riêng cho bạn.">
-      <SEO title="Đăng ký | DAT music center" />
+      <SEO title="Đăng ký | DAT Music Center" />
         <div className="space-y-5">
           {error && (
             <div className="mb-4 px-3 py-2 rounded-lg bg-red-50 text-red-600 text-sm">{error}</div>

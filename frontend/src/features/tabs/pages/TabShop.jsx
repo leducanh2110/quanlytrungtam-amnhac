@@ -34,7 +34,7 @@ export default function TabShop() {
     finally { setBusy(false); }
   };
   return <div className="page-shell space-y-8">
-    <SEO title="Tab Guitar & Bản nhạc | DAT music center" path="/tabs" />
+    <SEO path="/tabs" />
     <div className="max-w-2xl"><p className="eyebrow">TAB GUITAR & BẢN NHẠC</p><h1 className="editorial-heading text-4xl sm:text-5xl">Chọn bản nhạc bạn muốn chơi</h1><p className="text-gray-500 mt-4">Thêm nhiều tab / bản nhạc vào giỏ hoặc mua ngay không cần tài khoản. Thanh toán một QR và nhận đủ tài liệu, video đánh mẫu trong một email.</p></div>
     <div className="grid sm:grid-cols-3 gap-5 py-5 border-y border-border">{[[FileMusic, 'Chọn tab hoặc bản nhạc'], [QrCode, 'Thanh toán QR tự xác nhận'], [Mail, 'Nhận tài liệu & video qua email']].map(entry => { const [Icon, text] = entry; return <div key={text} className="flex gap-3 items-center"><Icon className="w-5 h-5 text-primary shrink-0" /><span className="text-sm">{text}</span></div>; })}</div>
     {error && !selected && <p role="alert" className="text-red-600">{error}</p>}

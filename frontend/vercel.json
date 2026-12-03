@@ -26,8 +26,12 @@
       "env": ["RENDER_BACKEND_URL"]
     },
     {
-      "source": "/(.*)",
+      "source": "/",
       "destination": "/index.html"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/spa.html"
     }
   ],
   "headers": [
@@ -45,6 +49,10 @@
     },
     {
       "source": "/tabs/orders/:path*",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
+    },
+    {
+      "source": "/:shell(index|spa).html",
       "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
     },
     {

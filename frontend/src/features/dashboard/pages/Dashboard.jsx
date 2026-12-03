@@ -44,7 +44,7 @@ export default function Dashboard() {
 
   return (
     <div>
-      <PageHeader title={<>Xin chào, {user?.name}</>} eyebrow={<>DAT music center</>} description={<>Chào mừng bạn quay lại!</>} />
+      <PageHeader title={<>Xin chào, {user?.name}</>} eyebrow={<>DAT Music Center</>} description={<>Chào mừng bạn quay lại!</>} />
 
       {isAdmin && <Suspense fallback={<p role="status" className="py-8 text-slate-500">Đang tải thống kê...</p>}><DashboardOverview /></Suspense>}
 

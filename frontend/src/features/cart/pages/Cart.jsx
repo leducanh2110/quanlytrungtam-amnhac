@@ -104,7 +104,7 @@ export default function Cart() {
     finally { setBusy(false); }
   };
   return <div className="page-shell space-y-6">
-    <SEO title="Giỏ hàng | DAT music center" path="/cart" />
+    <SEO title="Giỏ hàng | DAT Music Center" path="/cart" />
     <div><p className="eyebrow">Sẵn sàng cho bước tiếp theo</p><h1 className="page-heading">Giỏ hàng</h1><p className="page-intro">Chọn từng sản phẩm hoặc nhiều mục để thanh toán chung một QR. Các mục chưa mua vẫn được giữ trong giỏ; mỗi đơn nhận một email tổng hợp.</p></div>
     <ol aria-label="Các bước mua hàng" className="grid grid-cols-3 border-y border-border text-xs sm:text-sm overflow-hidden">{['Chọn sản phẩm', 'Thanh toán QR', 'Nhận email'].map((step, index) => <li key={step} aria-current={(order?.status === 'paid' ? 2 : order ? 1 : 0) === index ? 'step' : undefined} className={`p-3 sm:p-4 text-center ${(order?.status === 'paid' ? 2 : order ? 1 : 0) === index ? 'bg-primary-light text-primary font-semibold' : 'text-slate-500'}`}>{step}</li>)}</ol>
     {storageError && <p role="alert" className="text-amber-700">{storageError}</p>}

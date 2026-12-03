@@ -16,7 +16,7 @@ export default function HomeExperience() {
     <section className="page-shell !py-8 sm:!py-12 lg:!py-16">
       <div className="grid lg:grid-cols-[1.1fr_1fr] gap-10 lg:gap-16 items-center">
         <div className="py-3 lg:py-8">
-          <p className="eyebrow !mb-6">DAT music center · Không gian âm nhạc của bạn</p>
+          <p className="eyebrow !mb-6">DAT Music Center · Không gian âm nhạc của bạn</p>
           <h1 className="editorial-heading text-[44px] sm:text-[58px] xl:text-[68px]">Chơi guitar.<br /><span className="text-primary">Theo cách của bạn.</span></h1>
           <p className="text-slate-600 text-[15px] sm:text-base mt-7 leading-relaxed max-w-md">Từ hợp âm đầu tiên đến bài hát bạn yêu. Tìm một cách học phù hợp, dành thời gian cho âm nhạc và tiến bộ mỗi ngày.</p>
           <div className="flex flex-wrap gap-3 mt-8"><Link to="/courses" className="link-button">Khám phá khóa học <ArrowUpRight size={17} /></Link><Link to="/contact" className="link-button link-button-secondary">Trao đổi với trung tâm</Link></div>

@@ -25,6 +25,8 @@ test('SEO: public canonical URLs exclude tracking, fragments and preview domains
         assert.equal(meta.canonical, null, route); assert.equal(meta.image, null, route); assert.match(meta.robots, /^noindex,/, route);
     }
     assert.equal(pageMetadata({ pathname: '/courses/guitar', noindex: true }).canonical, null);
+    assert.equal(pageMetadata({ pathname: '/courses/guitar', requestOrigin: 'https://preview-fixture.vercel.app' }).robots, 'noindex, nofollow');
+    assert.equal(pageMetadata({ requestOrigin: DEFAULT_SITE_ORIGIN }).canonical, `${DEFAULT_SITE_ORIGIN}/`);
     assert.equal(pageMetadata({ pathname: '/courses', path: 'https://attacker.test/' }).canonical, null);
 });
 
@@ -122,17 +124,30 @@ test('SEO: sitemap limits fail clearly instead of silently omitting courses', as
 
 test('SEO: Vite produces a crawlable production shell, preview noindex, and robots with the canonical sitemap', async () => {
     const { default: plugin, robotsText, seoBuildConfig } = await import(pathToFileURL(path.resolve(__dirname, '../frontend/scripts/seo.mjs')).href);
-    const production = seoBuildConfig({ VITE_SITE_URL: 'https://music.example', VERCEL_ENV: 'production' });
+    const production = seoBuildConfig({ VITE_SITE_URL: 'https://music.example', VERCEL_ENV: 'production', VITE_GOOGLE_SITE_VERIFICATION: 'fixture-token' });
     assert.equal(robotsText(production), 'User-agent: *\nAllow: /\n\nSitemap: https://music.example/sitemap.xml\n');
     assert.doesNotMatch(robotsText(production), /Disallow: \/(admin|student|login)/);
     const tags = plugin(production).transformIndexHtml();
     assert.ok(tags.some(tag => tag.attrs.name === 'description'));
     assert.ok(!tags.some(tag => tag.attrs.name === 'robots' || tag.attrs.rel === 'canonical'));
     const preview = seoBuildConfig({ VERCEL_ENV: 'preview' });
-    assert.equal(robotsText(preview), 'User-agent: *\nDisallow: /\n');
+    assert.equal(robotsText(preview), 'User-agent: *\nAllow: /\n');
     assert.ok(plugin(preview).transformIndexHtml().some(tag => tag.attrs.name === 'robots' && tag.attrs.content.includes('noindex')));
-    const assets = []; plugin(production).generateBundle.call({ emitFile: asset => assets.push(asset) });
-    assert.equal(assets[0].fileName, 'robots.txt'); assert.match(assets[0].source, /https:\/\/music.example\/sitemap.xml/);
+    const shell = '<head><title data-seo-shell>DAT Music Center</title></head>';
+    const bundle = { 'index.html': { type: 'asset', source: shell } };
+    const assets = {};
+    plugin(production).generateBundle.handler.call({ emitFile: asset => { assets[asset.fileName] = asset.source; } }, {}, bundle);
+    assert.equal(assets['spa.html'], shell);
+    assert.match(assets['robots.txt'], /https:\/\/music.example\/sitemap.xml/);
+    const home = bundle['index.html'].source;
+    assert.match(home, /<title[^>]*>DAT Music Center – Trung tâm âm nhạc/);
+    assert.match(home, /rel="canonical" href="https:\/\/music.example\/"/);
+    assert.match(home, /property="og:image" content="https:\/\/music.example\/media\/guitar-study.jpg"/);
+    assert.match(home, /name="google-site-verification" content="fixture-token"/);
+    const json = JSON.parse(home.match(/<script type="application\/ld\+json"[^>]*>(.*?)<\/script>/)[1]);
+    assert.deepEqual(json['@graph'].map(item => item['@type']), ['Organization', 'WebSite']);
+    assert.equal(json['@graph'][0].logo, 'https://music.example/favicon.svg');
+    assert.throws(() => seoBuildConfig({ VITE_GOOGLE_SITE_VERIFICATION: '<meta>' }), /VITE_GOOGLE_SITE_VERIFICATION/);
 });
 
 test('SEO: Express sends noindex even for unauthenticated API, upload and private-page failures', async t => {

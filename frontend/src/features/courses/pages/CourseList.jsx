@@ -43,7 +43,7 @@ export default function CourseList() {
 
   return (
     <div className="page-shell">
-      <SEO title="Tất cả khóa học | DAT music center" path="/courses" />
+      <SEO path="/courses" />
       <div className="mb-8">
         <p className="eyebrow">Học đàn theo cách của bạn</p>
         <h1 className="editorial-heading text-4xl sm:text-5xl">Tất cả khóa học</h1>

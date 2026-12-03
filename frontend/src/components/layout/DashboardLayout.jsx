@@ -91,7 +91,7 @@ export default function DashboardLayout() {
 
   return (
     <div className="min-h-screen flex bg-background">
-      <SEO title={`${menuItems.find(item => item.to === location.pathname)?.label || 'Dashboard'} | DAT music center`} />
+      <SEO title={`${menuItems.find(item => item.to === location.pathname)?.label || 'Dashboard'} | DAT Music Center`} />
       {/* Sidebar */}
       {mobileOpen && <button type="button" aria-label="Đóng menu điều hướng" className="fixed inset-0 z-30 bg-slate-950/40 md:hidden" onClick={() => setMobileOpen(false)} />}
       <aside ref={sidebar} role={!desktop && mobileOpen ? 'dialog' : undefined} aria-modal={!desktop && mobileOpen || undefined} aria-label="Menu tài khoản" inert={!desktop && !mobileOpen} className={`w-60 ${collapsed ? 'md:w-16' : 'md:w-60'} ${mobileOpen ? 'translate-x-0' : '-translate-x-full'} md:translate-x-0 bg-surface-muted border-r border-border flex flex-col transition-all duration-200 fixed inset-y-0 left-0 z-40`}>

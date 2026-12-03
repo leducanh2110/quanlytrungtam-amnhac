@@ -34,7 +34,7 @@ module.exports = async ({ evaluate, view, wait, pass, courses, state, user }) =>
     pass('public routes keep one canonical, description and robots tag across SPA navigation; homepage structured data is removed on other pages');
 
     await view(`/courses/${courses[0]._id}?format=self_paced&utm_source=fixture#trial`);
-    const course = await indexed(`/courses/${courses[0].slug}`, `${courses[0].title} | DAT music center`);
+    const course = await indexed(`/courses/${courses[0].slug}`, `${courses[0].title} | DAT Music Center`);
     assert.equal(course.description[0], courses[0].description);
     assert.deepEqual(course.ogImage, [origin + courses[0].image]);
     assert.equal(course.data.length, 1); assert.equal(course.data[0]['@type'], 'Course');
@@ -50,19 +50,19 @@ module.exports = async ({ evaluate, view, wait, pass, courses, state, user }) =>
         assert.ok(!JSON.stringify(meta).includes('fixture-private-token'));
     }
     await evaluate(`localStorage.setItem('token','test-student');localStorage.setItem('user',JSON.stringify(${JSON.stringify(user)}))`);
-    await view('/student/orders'); await wait('document.title === "Lịch sử mua hàng | DAT music center"');
+    await view('/student/orders'); await wait('document.title === "Lịch sử mua hàng | DAT Music Center"');
     const privatePage = await head(); assert.deepEqual(privatePage.robots, ['noindex, nofollow']); assert.deepEqual(privatePage.canonical, []);
     pass('authentication, payment, activation, chat and protected account pages stay noindex and expose no canonical, social URL or structured data');
 
     state.missingCourse = 'course-that-does-not-exist'; await view('/courses/course-that-does-not-exist');
-    await wait('document.title === "Không thể tải khóa học | DAT music center"');
+    await wait('document.title === "Không thể tải khóa học | DAT Music Center"');
     let failed = await head(); assert.deepEqual(failed.robots, ['noindex, nofollow']); assert.deepEqual(failed.canonical, []);
     state.failAbout = true; await view('/about'); await wait('document.querySelector("[role=alert]") !== null');
     failed = await head(); assert.deepEqual(failed.robots, ['noindex, nofollow']); assert.deepEqual(failed.canonical, []);
     state.failAbout = false;
     await evaluate('[...document.querySelectorAll("button")].find(button => button.textContent.trim() === "Tải lại giới thiệu").click()');
-    await indexed('/about', 'About us | DAT music center');
+    await indexed('/about', 'Giới thiệu trung tâm âm nhạc | DAT Music Center');
     await evaluate('document.querySelector(\'header a[href="/courses"]\').click()');
-    await indexed('/courses', 'Tất cả khóa học | DAT music center');
+    await indexed('/courses', 'Khóa học âm nhạc online | DAT Music Center');
     pass('missing courses and failed public data are noindex; successful public navigation restores indexable metadata');
 };

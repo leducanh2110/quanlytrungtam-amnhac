@@ -5,7 +5,8 @@ import { pageMetadata, serializeStructuredData, structuredPageData, SITE_NAME } 
 export default function SEO({ title, description, path, image, noindex, course, fallback = false } = {}) {
   const { pathname } = useLocation();
   const meta = pageMetadata({ pathname, title, description, path, image, noindex,
-    origin: import.meta.env.VITE_SITE_URL || undefined, preview: import.meta.env.VITE_SEO_PREVIEW === true });
+    origin: import.meta.env.VITE_SITE_URL || undefined, requestOrigin: globalThis.location?.origin,
+    preview: import.meta.env.VITE_SEO_PREVIEW === true });
   const canonical = fallback ? null : meta.canonical;
   const socialImage = fallback ? null : meta.image;
   const structuredData = fallback ? null : structuredPageData(meta, course);

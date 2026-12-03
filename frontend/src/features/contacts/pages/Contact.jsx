@@ -20,7 +20,7 @@ export default function Contact() {
     finally { setBusy(false); }
   };
   return <div className="page-shell space-y-8">
-    <SEO title="Gửi yêu cầu liên hệ | DAT music center" path="/contact/request" />
+    <SEO title="Gửi yêu cầu liên hệ | DAT Music Center" path="/contact/request" />
     <div><p className="eyebrow">Kết nối với trung tâm</p><h1 className="page-heading">Bạn cần hỗ trợ điều gì?</h1><p className="page-intro">Gửi câu hỏi về khóa học, thanh toán hoặc tài khoản. Bạn không cần đăng nhập để liên hệ với chúng tôi.</p></div>
     <div className="grid lg:grid-cols-[1fr_1.4fr] gap-8 items-start">
       <div className="space-y-5">{[[MessagesSquare, 'Tư vấn học guitar', 'Chia sẻ mục tiêu, trình độ và lịch rảnh để được tư vấn cách học phù hợp.'], [ShieldCheck, 'Hỗ trợ thanh toán', 'Nếu cần kiểm tra giao dịch, hãy ghi mã đơn hoặc nội dung chuyển khoản trong tin nhắn.'], [Mail, 'Tài khoản & tài liệu', 'Chưa nhận được email, cần kích hoạt khóa học hoặc hỗ trợ tải tài liệu? Gửi thông tin tại đây.']].map(item => { const [Icon, title, text] = item; return <div key={title} className="pb-6 border-b border-border flex gap-4"><Icon className="w-6 h-6 text-blue-600 shrink-0 mt-1" /><div><h2 className="font-semibold">{title}</h2><p className="text-sm text-slate-500 mt-2">{text}</p></div></div>; })}<p className="text-sm text-slate-500">Đã có mã tham gia? <Link className="font-medium text-blue-600" to="/activate">Kích hoạt khóa học</Link></p></div>

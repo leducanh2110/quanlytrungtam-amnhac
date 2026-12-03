@@ -20,7 +20,7 @@ export default function PublicShell() {
     <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 bg-white p-3 rounded-lg">Đến nội dung chính</a>
     <header className="sticky top-0 z-40 bg-background border-b border-border">
       <div className="max-w-[82rem] mx-auto px-3 sm:px-8 h-[76px] flex items-center justify-between gap-1 min-[360px]:gap-3">
-        <Link to="/" className="shrink-0" onClick={() => setMobile(false)} aria-label="DAT music center — Trang chủ"><Brand /></Link>
+        <Link to="/" className="shrink-0" onClick={() => setMobile(false)} aria-label="DAT Music Center — Trang chủ"><Brand /></Link>
         <nav aria-label="Điều hướng chính" className="hidden lg:flex items-center gap-5 xl:gap-7">{links.map(link => {
           const active = link.to === '/' ? pathname === '/' : pathname.startsWith(link.to);
           return <Link key={link.to} to={link.to} aria-current={active ? 'page' : undefined} className={`public-nav-link relative py-7 text-[13px] font-medium transition-colors hover:text-primary ${active ? 'text-primary' : 'text-slate-600'}`}>{link.text}</Link>;
@@ -44,11 +44,11 @@ export default function PublicShell() {
     <main id="main-content" className="flex-1"><PageTransition><Outlet /></PageTransition></main>
     <footer className="border-t border-border bg-surface-muted">
       <div className="max-w-[82rem] mx-auto px-5 sm:px-8 py-12 sm:py-16 grid gap-10 sm:grid-cols-[1.4fr_1fr_1fr]">
-        <div><Link to="/" aria-label="DAT music center — Trang chủ"><Brand /></Link><p className="text-sm text-slate-500 mt-5 max-w-xs leading-relaxed">Một nơi để bắt đầu.<br />Một hành trình để tiến bộ cùng âm nhạc.</p></div>
+        <div><Link to="/" aria-label="DAT Music Center — Trang chủ"><Brand /></Link><p className="text-sm text-slate-500 mt-5 max-w-xs leading-relaxed">Một nơi để bắt đầu.<br />Một hành trình để tiến bộ cùng âm nhạc.</p></div>
         <div><p className="text-xs font-semibold uppercase tracking-widest text-slate-500 mb-4">Khám phá</p><div className="flex flex-col gap-3 text-sm text-slate-700"><Link className="hover:text-primary" to="/courses">Các khóa học</Link><Link className="hover:text-primary" to="/tabs">Tab & bản nhạc</Link><Link className="hover:text-primary" to="/about">About us</Link><Link className="hover:text-primary" to="/contact">Nhắn tin với trung tâm</Link></div></div>
         <div><p className="text-xs font-semibold uppercase tracking-widest text-slate-500 mb-4">Dành cho bạn</p><div className="flex flex-col gap-3 text-sm text-slate-700"><Link className="hover:text-primary" to="/activate">Kích hoạt khóa học</Link><Link className="hover:text-primary" to={isAuthenticated ? accountHome : '/login'}>Tài khoản của tôi</Link><Link className="inline-flex items-center gap-1 hover:text-primary" to="/contact/request">Gửi yêu cầu tư vấn <ArrowUpRight size={14} /></Link></div></div>
       </div>
-      <div className="max-w-[82rem] mx-auto px-5 sm:px-8 pb-6 text-xs text-slate-500 flex flex-wrap justify-between gap-2"><span>© {new Date().getFullYear()} DAT music center</span><span>Học theo nhịp của bạn.</span></div>
+      <div className="max-w-[82rem] mx-auto px-5 sm:px-8 pb-6 text-xs text-slate-500 flex flex-wrap justify-between gap-2"><span>© {new Date().getFullYear()} DAT Music Center</span><span>Học theo nhịp của bạn.</span></div>
     </footer>
     {pathname !== '/contact' && <FloatingChat />}
   </div>;

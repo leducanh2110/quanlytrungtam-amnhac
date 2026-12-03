@@ -22,7 +22,7 @@ export default function ActivateCourse() {
     finally { setBusy(false); }
   };
   return <div className="page-shell !max-w-3xl space-y-7">
-    <SEO title="Kích hoạt khóa học | DAT music center" path="/activate" />
+    <SEO title="Kích hoạt khóa học | DAT Music Center" path="/activate" />
     <div><p className="eyebrow">Bắt đầu học</p><h1 className="page-heading">Kích hoạt khóa học</h1><p className="page-intro">Sau khi thanh toán được xác nhận, mã tham gia được gửi tới email của bạn. Nhập mã bằng đúng tài khoản đã đăng ký khóa học.</p></div>
     <Card className="p-6 sm:p-8 space-y-5">
       {!isAuthenticated ? <><KeyRound className="w-10 h-10 text-blue-600" /><h2 className="text-xl font-semibold">Đăng nhập trước khi kích hoạt</h2><p className="text-slate-500">Mã khóa học gắn với tài khoản mua hàng. Bạn sẽ được quay lại trang này sau khi đăng nhập.</p><Link className="inline-block bg-blue-600 text-white rounded-xl px-5 py-3 font-semibold" to="/login" state={{ from: location.pathname }}>Đăng nhập để kích hoạt</Link></> : !isCustomer ? <p>Vui lòng dùng tài khoản học viên đã đăng ký khóa học để nhập mã.</p> : result ? <div role="status" className="space-y-4"><CheckCircle2 className="w-10 h-10 text-green-600" /><h2 className="text-xl font-semibold">Kích hoạt thành công</h2><p>{result.message}</p><Link className="inline-block bg-blue-600 text-white rounded-xl px-5 py-3 font-semibold" to={result.courseId ? `/student/lectures?course=${result.courseId}` : '/student/lectures'}>Đến khóa học của tôi</Link><Button variant="secondary" className="ml-2" onClick={() => { setResult(null); setCode(''); }}>Nhập mã khác</Button></div> : <form className="space-y-5" onSubmit={activate}>

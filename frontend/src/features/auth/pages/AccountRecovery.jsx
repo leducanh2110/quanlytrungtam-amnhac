@@ -39,7 +39,7 @@ export default function AccountRecovery() {
     finally { setBusy(false); }
   };
   return <AuthLayout title={title}>
-    <SEO title={`${title} | DAT music center`} />
+    <SEO title={`${title} | DAT Music Center`} />
     <div className="space-y-5">
       <p className="text-sm text-gray-500">{verify ? 'Xác nhận email để sử dụng tài khoản đã đăng ký. Kiểm tra cả mục Spam nếu chưa thấy thư.' : reset ? 'Nhập mật khẩu mới có ít nhất 6 ký tự, bao gồm chữ và số.' : 'Nhập email tài khoản để nhận liên kết đặt lại mật khẩu, có hiệu lực 30 phút.'}</p>
       {message && <p role="status" className="rounded-lg bg-green-50 p-3 text-sm text-green-700">{message}</p>}
