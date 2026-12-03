@@ -7,7 +7,7 @@ const { mongoIdParam, handleValidation } = require('../../middlewares/validator.
 
 // Shared read/write routes include staff; guests must not enter this library.
 router.use(protect, (req, res, next) => req.user.role === 'guest'
-    ? require('../tuition/access.js').unpaid(res) : next());
+    ? require('../enrollments/access.js').unpaid(res) : next());
 
 // ================================================================
 // KHO TÀI LIỆU ROUTES

@@ -123,9 +123,9 @@ test('an index startup failure retains the failing model and cannot start HTTP o
     const app = require('../src/app.js');
     mock.method(app, 'createApp', () => ({ listen() { assert.fail('HTTP must not start before indexes'); } }));
     mock.method(mongoose, 'connect', async () => ({ connection: { host: 'fixture-host' } }));
-    const modules = ['modules/payments/checkout.model.js', 'modules/enrollments/consultation.model.js', 'modules/chat/conversation.model.js',
-        'modules/chat/message.model.js', 'modules/tuition/model.js', 'modules/payments/coupon.model.js', 'modules/lectures/progress.model.js',
-        'modules/courses/model.js', 'shared/storage/cleanup.model.js'];
+    const modules = ['modules/payments/checkout.model.js', 'modules/chat/conversation.model.js',
+        'modules/chat/message.model.js', 'modules/payments/coupon.model.js', 'modules/lectures/progress.model.js',
+        'modules/courses/model.js', 'modules/enrollments/model.js', 'shared/storage/cleanup.model.js'];
     const models = modules.map(name => require(`../src/${name}`));
     for (const model of Object.values(mongoose.models)) {
         mock.method(model, 'init', async () => {});
@@ -134,7 +134,7 @@ test('an index startup failure retains the failing model and cannot start HTTP o
     }
     mock.method(models[0].collection, 'indexes', async () => []);
     const cause = Object.assign(new Error('E11000 duplicate private@example.test'), { code: 11000 });
-    mock.method(models[7], 'createIndexes', async () => { throw cause; });
+    mock.method(mongoose.models.Course, 'createIndexes', async () => { throw cause; });
     mock.method(require('../src/modules/courses/slugs.js'), 'backfill', () => assert.fail('Slug updates must not run before indexes'));
     mock.method(require('../src/modules/payments/service.js'), 'startEmailWorker', () => assert.fail('Email worker must not start'));
     const serverPath = require.resolve('../src/server.js'); delete require.cache[serverPath];

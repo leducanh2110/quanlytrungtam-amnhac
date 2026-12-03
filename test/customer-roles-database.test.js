@@ -5,9 +5,7 @@ const jwt = require('jsonwebtoken');
 const User = require('../src/modules/users/model.js');
 const Course = require('../src/modules/courses/model.js');
 const Enrollment = require('../src/modules/enrollments/model.js');
-const Class = require('../src/modules/classes/model.js');
 const Checkout = require('../src/modules/payments/checkout.model.js');
-const Fee = require('../src/modules/tuition/model.js');
 const roles = require('../src/modules/users/roles.js');
 const enabled = !!process.env.TEST_MONGODB_URI;
 const originalEnv = { ...process.env };
@@ -19,20 +17,20 @@ const request = (url, user, body, extra = {}) => fetch(base + url, {
     headers: { 'Content-Type': 'application/json', ...(user ? headers(user) : {}), ...extra },
 });
 const pay = (order, amount = order.amount) => request('/api/online/webhook/sepay', null, {
-    id: ++transaction, transferType: 'in', transferAmount: amount, accountNumber: order.accountNumber, content: order.reference,
+    id: ++transaction, transferType: 'in', transferAmount: amount, accountNumber: 'linked-account-fixture', gateway: 'BIDV', subAccount: order.accountNumber, content: order.reference,
 }, { Authorization: `Apikey ${process.env.SEPAY_WEBHOOK_API_KEY}` });
 
 before(async () => {
     if (!enabled) return;
     assert.match(process.env.TEST_MONGODB_URI, /^mongodb:\/\/127\.0\.0\.1:\d+\/dat_commerce_test_[a-f0-9]{32}$/);
     Object.assign(process.env, { NODE_ENV: 'test', JWT_SECRET: 'isolated-role-fixture-only',
-        SEPAY_ACCOUNT_NUMBER: '1000000000', SEPAY_BANK: 'Fixture', SEPAY_WEBHOOK_API_KEY: 'isolated-role-webhook',
+        SEPAY_BIDV_VA: '96247TESTONLY', SEPAY_WEBHOOK_API_KEY: 'isolated-role-webhook',
         EMAIL_PROVIDER: 'smtp', SMTP_HOST: 'smtp.example.test', SMTP_FROM: 'center@example.test', APP_URL: 'https://frontend.example.test', FILE_STORAGE: 'local' });
     await mongoose.connect(process.env.TEST_MONGODB_URI + '_roles', { autoIndex: false, autoCreate: false, maxPoolSize: 5 });
-    for (const model of [User, Course, Enrollment, Class, Checkout, Fee,
+    for (const model of [User, Course, Enrollment, Checkout,
         require('../src/modules/payments/transaction.model.js'), require('../src/modules/payments/coupon.model.js')]) await model.createIndexes();
     admin = await account('admin');
-    course = await Course.create({ title: 'Isolated self study', price: 1000, onlineFormats: ['self_paced', 'group', 'one_to_one'] });
+    course = await Course.create({ title: 'Isolated self study', price: 1000, onlineFormats: ['self_paced'] });
     const app = require('../src/app.js').createApp();
     server = await new Promise(resolve => { const instance = app.listen(0, '127.0.0.1', () => resolve(instance)); });
     base = `http://127.0.0.1:${server.address().port}`;
@@ -52,7 +50,7 @@ test('roles DB: an unpaid buyer remains a guest through login, QR creation and i
     assert.equal((await User.findById(buyer._id)).role, 'guest');
     assert.equal((await pay(order, 999)).status, 200);
     assert.equal(await roles.resolve(buyer), 'guest');
-    for (const url of ['/api/lectures/mine', '/api/materials', '/api/assignments/my', '/api/classes/my']) {
+    for (const url of ['/api/lectures/mine', '/api/materials']) {
         assert.equal((await request(url, buyer)).status, 403, url);
     }
     response = await request('/api/orders/my', buyer); assert.equal(response.status, 200);
@@ -66,33 +64,7 @@ test('roles DB: an unpaid buyer remains a guest through login, QR creation and i
     assert.equal((await request(`/api/lectures/courses/${course._id}`, buyer)).status, 403);
 });
 
-test('roles DB: legacy unpaid students and class placements are guests in admin filtering and profiles', { skip: !enabled }, async () => {
-    const legacy = await account('student');
-    await Enrollment.create({ student: legacy._id, course: course._id, status: 'pending', enrollmentType: 'offline_class' });
-    await Class.create({ name: 'Reserved unpaid place', course: course._id, teacher: admin._id, students: [legacy._id], mode: 'offline' });
-    const profile = await (await request('/api/auth/profile', legacy)).json(); assert.equal(profile.role, 'guest');
-    assert.equal((await User.findById(legacy._id)).role, 'student', 'no bulk rewrite of existing records');
-    const guests = await (await request(`/api/users?role=guest&search=${encodeURIComponent(legacy.email)}`, admin)).json();
-    assert.equal(guests.users.length, 1); assert.equal(guests.users[0].role, 'guest'); assert.equal(guests.users[0].group, 'guests');
-    const students = await (await request(`/api/users?role=student&search=${encodeURIComponent(legacy.email)}`, admin)).json();
-    assert.equal(students.users.length, 0);
-});
 
-test('roles DB: a guest can pay the first monthly fee and becomes a student after the matching webhook', { skip: !enabled }, async () => {
-    const buyer = await account();
-    const enrollment = await Enrollment.create({ student: buyer._id, course: course._id, enrollmentType: 'online_1v1', status: 'pending' });
-    const fee = await Fee.create({ targetKey: `enrollment:${enrollment._id}`, period: '2026-11', title: 'First fee',
-        student: buyer._id, course: course._id, enrollment: enrollment._id, enrollmentType: 'online_1v1', amount: 1000,
-        dueDate: new Date(Date.now() + 86400000), createdBy: admin._id });
-    const flags = await (await request('/api/auth/learning-access', buyer)).json();
-    assert.equal(flags.role, 'guest'); assert.equal(flags.hasEnrollment, false); assert.equal(flags.canPayTuition, true);
-    const response = await request(`/api/monthly-fees/${fee._id}/checkout`, buyer, {});
-    assert.equal(response.status, 200); const order = await response.json();
-    assert.equal((await pay(order)).status, 200);
-    assert.equal((await User.findById(buyer._id)).role, 'student');
-    assert.equal((await Fee.findById(fee._id)).status, 'paid');
-    assert.ok((await Enrollment.findById(enrollment._id)).activatedAt);
-});
 
 test('roles DB: a paid tab order and cancelled course order do not confer student status', { skip: !enabled }, async () => {
     const buyer = await account('student');
@@ -125,7 +97,7 @@ test('roles DB: admin cannot label an unpaid customer student or create a studen
     assert.equal(response.status, 400); assert.equal(await User.exists({ email: 'unpaid@example.test' }), null);
 });
 
-test('roles DB: dashboard and inbox use the same payment-based learner classification', { skip: !enabled }, async () => {
+test('roles DB: dashboard and inbox use the same learner classification as account lists', { skip: !enabled }, async () => {
     const users = await User.find().lean();
     const resolved = await roles.resolveMany(users);
     const response = await request('/api/dashboard', admin);

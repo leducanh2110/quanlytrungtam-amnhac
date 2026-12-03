@@ -13,7 +13,6 @@
     "dev:all": "concurrently -n \"BE,FE\" -c \"yellow,cyan\" \"npm run dev\" \"npm run dev:frontend\"",
     "seed:admin": "node scripts/seed/admin.cjs",
     "check:users": "node scripts/diagnostics/check-users.cjs",
-    "check:invariants": "node scripts/diagnostics/check-invariants.cjs",
     "repair:order-owner": "node scripts/maintenance/repair-order-owner.cjs"
   },
   "keywords": [],

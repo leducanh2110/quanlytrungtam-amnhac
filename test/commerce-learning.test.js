@@ -107,7 +107,10 @@ test('failed checkout persistence cannot reserve a coupon or claim enrollments',
     assert.equal(release.mock.callCount(), 0); assert.equal(unclaim.mock.callCount(), 0);
 });
 
-test('cart checkout deduplicates courses, totals server prices, reuses its order and returns one QR', async () => {
+test('cart checkout deduplicates courses, totals server prices, reuses its order and returns one QR', async t => {
+    const previousVa = process.env.SEPAY_BIDV_VA;
+    t.after(() => { if (previousVa === undefined) delete process.env.SEPAY_BIDV_VA; else process.env.SEPAY_BIDV_VA = previousVa; });
+    process.env.SEPAY_BIDV_VA = '96247TESTONLY';
     const courses = [{ _id: courseId, title: 'Acoustic', price: 100000, onlineFormats: ['self_paced'] }, { _id: id(), title: 'Classic', price: 200000, onlineFormats: ['self_paced'] }];
     let stored;
     mock.method(Course, 'find', async () => courses);

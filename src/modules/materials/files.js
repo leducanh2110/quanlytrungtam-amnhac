@@ -1,7 +1,7 @@
 const path = require('path');
 const fs = require('fs/promises');
 const Material = require('./model.js');
-const access = require('../tuition/access.js');
+const access = require('../enrollments/access.js');
 
 const uploads = require('../../config/paths.js').uploads;
 const formats = {

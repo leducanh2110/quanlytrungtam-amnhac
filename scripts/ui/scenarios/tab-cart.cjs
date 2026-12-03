@@ -45,9 +45,7 @@ module.exports = async function ({ send, evaluate, view, wait, click, fill, scre
     await wait('JSON.parse(window.__cartFixture.getItem("guitar-center-cart")).length === 0');
     assert.ok((await evaluate('document.querySelector("main").textContent')).includes('một email')); await screenshot('tab-cart-paid-mobile');
     await view('/tabs'); await addTab(tabProducts[0]);
-    await view('/courses'); await click('Thêm vào giỏ hàng'); await wait('!!document.querySelector("[role=dialog] select")');
-    await evaluate('(() => { const s = document.querySelector("[role=dialog] select"); s.value = "self_paced"; s.dispatchEvent(new Event("change", {bubbles:true})); })()');
-    await click('Xác nhận thêm vào giỏ'); await wait('!document.querySelector("[role=dialog]")');
+    await view('/courses'); await click('Thêm vào giỏ hàng'); await wait('document.body.textContent.includes("Đã trong giỏ")');
     await view('/cart'); await wait('[...document.querySelectorAll("button")].some(b => b.textContent.trim() === "Đăng nhập để thanh toán" && !b.disabled)');
     await click('Đăng nhập để thanh toán'); await wait('location.pathname === "/login"');
     await fill('input[type=email]', 'student@example.com'); await fill('input[type=password]', 'secret123'); await click('Đăng nhập');

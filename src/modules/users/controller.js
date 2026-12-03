@@ -1,10 +1,6 @@
 const User = require('./model.js');
 const bcrypt = require('bcryptjs');
 const Enrollment = require('../enrollments/model.js');
-const Submission = require('../assignments/submission.model.js');
-const Tuition = require('../tuition/legacy.model.js');
-const Class = require('../classes/model.js');
-const Assignment = require('../assignments/model.js');
 const roles = require('./roles.js');
 
 // ==================== HỌC VIÊN / GIẢNG VIÊN ====================
@@ -56,10 +52,10 @@ exports.getAllUsers = async (req, res, next) => {
         if (role) filter.role = role;
         if (req.query.customers === 'true') filter.role = { $in: ['guest', 'student'] };
         if (roles.isCustomer(role)) {
-            const paidIds = await require('../payments/checkout.model.js').distinct('student', roles.paidFilter());
+            const learnerIds = await roles.learnerIds();
             filter.role = { $in: ['guest', 'student'] };
-            const paid = { $or: [{ studentSince: { $type: 'date' } }, { _id: { $in: paidIds } }] };
-            Object.assign(filter, role === 'student' ? { $and: [paid] } : { $nor: [paid] });
+            const eligible = { $or: [{ studentSince: { $type: 'date' } }, { _id: { $in: learnerIds } }] };
+            Object.assign(filter, role === 'student' ? { $and: [eligible] } : { $nor: [eligible] });
         }
         if (search) {
             const literal = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -104,7 +100,7 @@ exports.createUser = async (req, res, next) => {
 
         const validRoles = roles.values;
         if (role && !validRoles.includes(role)) return res.status(400).json({ message: 'Vai trò không hợp lệ.' });
-        if (role === 'student') return res.status(400).json({ message: 'Tài khoản mới là Khách. Hệ thống tự chuyển thành Học viên khi thanh toán khóa học hoặc học phí thành công.' });
+        if (role === 'student') return res.status(400).json({ message: 'Tài khoản mới là Khách. Hệ thống tự chuyển thành Học viên khi hoàn tất thanh toán khóa học tự học.' });
         const r = role || 'guest';
 
         const emailTrim = String(email).trim();
@@ -150,8 +146,8 @@ exports.updateUserByAdmin = async (req, res, next) => {
             if (roles.isCustomer(role)) {
                 const expected = await roles.resolve({ _id: user._id, role: 'guest', studentSince: user.studentSince });
                 if (role !== expected) return res.status(400).json({ message: expected === 'guest'
-                    ? 'Chỉ chuyển thành Học viên sau khi thanh toán khóa học hoặc học phí thành công.'
-                    : 'Tài khoản đã thanh toán khóa học hoặc học phí có vai trò Học viên.' });
+                    ? 'Vai trò Học viên yêu cầu đã thanh toán khóa học tự học.'
+                    : 'Tài khoản đã thanh toán khóa học tự học có vai trò Học viên.' });
             }
             user.role = role;
         }
@@ -217,7 +213,7 @@ exports.changeRole = async (req, res, next) => {
             const current = await User.findById(req.params.id);
             if (!current) return res.status(404).json({ message: 'Không tìm thấy người dùng!' });
             const expected = await roles.resolve({ _id: current._id, role: 'guest', studentSince: current.studentSince });
-            if (role !== expected) return res.status(400).json({ message: 'Vai trò Khách hoặc Học viên được xác định theo thanh toán khóa học và học phí.' });
+            if (role !== expected) return res.status(400).json({ message: 'Vai trò Khách hoặc Học viên được xác định theo thanh toán khóa tự học.' });
         }
         const user = await User.findByIdAndUpdate(
             req.params.id,
@@ -246,27 +242,10 @@ exports.deleteUser = async (req, res, next) => {
 
         // Cleanup dữ liệu liên quan trước khi xóa user
         const userId = req.params.id;
-        if (await require('../tuition/model.js').exists({ student: userId })) {
-            return res.status(400).json({ message: 'Tài khoản có học phí theo tháng. Không thể xóa lịch sử công nợ/thanh toán.' });
-        }
         if (await require('../payments/checkout.model.js').exists({ student: userId })) {
             return res.status(400).json({ message: 'Tài khoản có đơn thanh toán online. Không thể xóa lịch sử và quyền truy cập khóa học.' });
         }
-        await Enrollment.deleteMany({ student: userId });
-        await Submission.deleteMany({ student: userId });
-        await Tuition.deleteMany({ student: userId });
-        // Xóa user khỏi danh sách students của các lớp
-        await Class.updateMany(
-            { students: userId },
-            { $pull: { students: userId } }
-        );
-        // Xóa teacher assignment khỏi các lớp nếu user là teacher
-        if (user.role === 'teacher') {
-            await Class.updateMany(
-                { teacher: userId },
-                { $set: { teacher: null } }
-            );
-        }
+        await Enrollment.deleteMany({ student: userId, enrollmentType: 'online_self_paced' });
 
         await User.findByIdAndDelete(userId);
 

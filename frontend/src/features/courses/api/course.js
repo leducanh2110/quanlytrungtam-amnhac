@@ -13,6 +13,7 @@ const courseRequest = (method, url, data, image) => {
 export const courseService = {
   options: config => api.get('/courses', { ...config, params: { view: 'options' } }),
   getAll: (params, config) => api.get('/courses', { ...config, params }),
+  getAllForAdmin: (params, config) => api.get('/courses/manage', { ...config, params }),
   getById: (id, config) => api.get(`/courses/${id}`, config),
   create: (data, image) => courseRequest('post', '/courses', data, image),
   update: (id, data, image) => courseRequest('put', `/courses/${id}`, data, image),

@@ -6,7 +6,6 @@ const os = require('os');
 const User = require('../src/modules/users/model.js');
 const Material = require('../src/modules/materials/model.js');
 const Course = require('../src/modules/courses/model.js');
-const Class = require('../src/modules/classes/model.js');
 const q = data => ({ select() { return this; }, populate() { return this; }, sort() { return this; }, then(a, b) { return Promise.resolve(data).then(a, b); } });
 const admin = 'a'.repeat(24), teacher = 'b'.repeat(24), course = 'c'.repeat(24);
 const original = { ...process.env };
@@ -44,6 +43,15 @@ const request = (url, { method = 'GET', body, role = 'admin', headers = {} } = {
 });
 const form = (title = 'A & B / Guitar', bytes = '%PDF-1.4\nfixture', name = 'fixture.pdf') => { const f = new FormData(); if (title !== null) f.append('title', title); f.append('file', new Blob([bytes], { type: 'application/pdf' }), name); return f; };
 
+test('class, scheduling, attendance and monthly billing APIs are absent', async () => {
+    for (const path of ['/api/classes', '/api/live/mine', '/api/monthly-fees', '/api/assignments/my', '/api/attendance/class/fixture', '/api/online/conversations']) {
+        assert.equal((await request(path)).status, 404, path);
+    }
+    for (const path of ['/api/enrollments/request', '/api/live/private', '/api/classes']) {
+        assert.equal((await request(path, { method: 'POST', body: {} })).status, 404, path);
+    }
+});
+
 test('real app: upload rollback, signature rejection, unknown legacy denial and no worker/DB startup', async () => {
     for (const body of [form(null), form('Title', '<html/>'), form('Title', '%PDF-1.4', 'fake.html')]) {
         assert.equal((await request('/api/materials', { method: 'POST', body })).status, 400);
@@ -76,30 +84,4 @@ test('real app: private material view/download/ranges, safe replacement and pre-
     assert.equal((await fs.readdir(root)).length, 1);
     assert.equal((await request(`/api/materials/${material._id}`, { method: 'DELETE' })).status, 200);
     assert.deepEqual(await fs.readdir(root), []);
-});
-test('real app: class update preserves teacher and rejects bad roles/capacity/FKs', async () => {
-    const doc = new Class({ _id: course, name: 'Class', course, teacher, students: [admin], maxStudents: 2 });
-    mock.method(Class, 'findById', () => q(doc));
-    let update;
-    mock.method(Class, 'findOneAndUpdate', (filter, data) => { update = data.$set; return q(doc); });
-    mock.method(Course, 'exists', async () => false);
-    const edit = body => request(`/api/classes/${course}`, { method: 'PUT', body });
-    assert.equal((await edit({ name: 'New' })).status, 200); assert.equal(Object.hasOwn(update, 'teacher'), false);
-    assert.equal((await edit({ maxStudents: 0 })).status, 400);
-    assert.equal((await edit({ course: 'd'.repeat(24) })).status, 400);
-    mock.method(User, 'findOne', () => q(null));
-    assert.equal((await edit({ teacher: admin })).status, 400);
-});
-test('real app: competing class additions use an atomic capacity predicate', async () => {
-    const cls = { _id: course, students: [], maxStudents: 1 };
-    mock.method(User, 'findById', id => q({ _id: id, name: 'Fixture', role: id === admin ? 'admin' : 'student' }));
-    mock.method(Class, 'findById', () => q(cls));
-    let occupied = false;
-    mock.method(Class, 'findOneAndUpdate', (filter, update) => {
-        assert.deepEqual(filter.$expr, { $lt: [{ $size: '$students' }, '$maxStudents'] });
-        assert.ok(filter.students.$ne); assert.ok(update.$addToSet.students);
-        if (occupied) return q(null); occupied = true; return q(cls);
-    });
-    const responses = await Promise.all(['d'.repeat(24), 'e'.repeat(24)].map(studentId => request(`/api/classes/${course}/add-student`, { method: 'POST', body: { studentId } })));
-    assert.deepEqual(responses.map(r => r.status).sort(), [200, 409]);
 });

@@ -44,7 +44,7 @@ function createSitemapHandler({ model = Course, origin = publicOrigin, now = Dat
             if (!cached || cached.origin !== base || cached.expires <= now()) {
                 if (!pending || pending.origin !== base) {
                     const task = (async () => {
-                        const courses = await model.find().select('_id slug updatedAt').sort({ updatedAt: -1, _id: 1 }).limit(MAX_COURSES + 1).maxTimeMS(10000).lean();
+                        const courses = await model.find(require('../courses/catalog.js').publicCourseFilter).select('_id slug updatedAt').sort({ updatedAt: -1, _id: 1 }).limit(MAX_COURSES + 1).maxTimeMS(10000).lean();
                         if (courses.length > MAX_COURSES) throw Object.assign(new Error('Sitemap requires pagination.'), { status: 503, code: 'SITEMAP_TOO_LARGE' });
                         return { origin: base, xml: sitemapXml(base, courses), expires: now() + 60000 };
                     })();

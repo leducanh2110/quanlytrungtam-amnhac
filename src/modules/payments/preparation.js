@@ -3,6 +3,7 @@ const Checkout = require('./checkout.model.js');
 const Coupon = require('./coupon.model.js');
 const claims = require('./claims.js');
 const coupons = require('./coupons.js');
+const { storeFilter } = require('./order-kinds.js');
 const fail = (status, code, message) => Object.assign(new Error(message), { status, code });
 const enrollmentIds = order => order.kind === 'cart' ? order.enrollments : [order.enrollment || order.retiredEnrollment];
 async function cleanRetired(order) {
@@ -73,9 +74,9 @@ async function prepare(input) {
 }
 
 async function recover() {
-    const retired = await Checkout.find({ preparationAbandonedAt: { $ne: null }, preparationCleanedAt: null }).select('+retiredEnrollment').limit(10);
+    const retired = await Checkout.find({ ...storeFilter, preparationAbandonedAt: { $ne: null }, preparationCleanedAt: null }).select('+retiredEnrollment').limit(10);
     for (const order of retired) { try { await cleanRetired(order); } catch { /* Retry cleanup without touching another order's claims. */ } }
-    const orders = await Checkout.find({ ready: false, status: 'pending', preparationAbandonedAt: null,
+    const orders = await Checkout.find({ ...storeFilter, ready: false, status: 'pending', preparationAbandonedAt: null,
         $or: [{ preparationNextAttemptAt: null }, { preparationNextAttemptAt: { $lte: new Date() } }] }).limit(10);
     for (const order of orders) {
         try { const ready = await prepare(order); if (ready.status === 'paid') await require('./service.js').fulfill(ready); }

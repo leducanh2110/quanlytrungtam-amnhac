@@ -4,10 +4,8 @@ const express = require('express');
 const jwt = require('jsonwebtoken');
 const Enrollment = require('../src/modules/enrollments/model.js');
 const Course = require('../src/modules/courses/model.js');
-const Class = require('../src/modules/classes/model.js');
 const User = require('../src/modules/users/model.js');
 const Material = require('../src/modules/materials/model.js');
-const Fee = require('../src/modules/tuition/model.js');
 const objects = require('../src/shared/storage/objects.js');
 const { errorHandler } = require('../src/middlewares/errorHandler.js');
 const ids = { student: '1'.repeat(24), course: '2'.repeat(24), enrollment: '3'.repeat(24), material: '4'.repeat(24), lesson: '5'.repeat(24), otherCourse: '6'.repeat(24) };
@@ -22,7 +20,7 @@ const matches = (row, filter) => Object.entries(filter).every(([key, expected]) 
     if (expected && typeof expected === 'object' && '$ne' in expected) return expected.$ne === null ? value != null : value !== expected.$ne;
     return valueId(value) === valueId(expected);
 });
-const empty = { hasEnrollment: false, canUseLearning: false, hasSelfPaced: false, hasLiveLearning: false, canPayTuition: false };
+const empty = { hasEnrollment: false, canUseLearning: false, hasSelfPaced: false };
 
 async function setup(t) {
     process.env.NODE_ENV = 'test'; process.env.FILE_STORAGE = 'local'; process.env.JWT_SECRET = 'payment-access-test-only';
@@ -31,11 +29,9 @@ async function setup(t) {
     const enrollment = { _id: ids.enrollment, student: ids.student, course, status: 'pending', enrollmentType: 'online_self_paced', activatedAt: null };
     const state = { enrollments: [enrollment] };
     mock.method(Enrollment, 'find', filter => query(state.enrollments.filter(row => matches(row, filter))));
+    mock.method(Enrollment, 'exists', async filter => state.enrollments.some(row => matches(row, filter)));
+    mock.method(Enrollment, 'distinct', async (_, filter) => state.enrollments.filter(row => matches(row, filter)).map(row => row.course._id));
     mock.method(Enrollment, 'findOne', filter => query(state.enrollments.find(row => matches(row, filter)) || null));
-    mock.method(Class, 'exists', async () => null);
-    mock.method(Class, 'find', () => query([]));
-    mock.method(Fee, 'find', () => query([]));
-    mock.method(Fee, 'exists', async () => null);
     mock.method(Course, 'findById', () => query(course));
     mock.method(User, 'findById', () => query({ _id: ids.student, role: 'student', studentSince: new Date(0) }));
     mock.method(Material, 'findById', () => query({ _id: ids.material, title: 'Private sheet', course: ids.course,

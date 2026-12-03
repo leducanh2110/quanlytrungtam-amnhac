@@ -51,7 +51,10 @@ const setupMail = order => {
     return { messages, updates };
 };
 
-test('bulk guest checkout deduplicates tabs and sums trusted prices into one QR without leaking files/tokens', async () => {
+test('bulk guest checkout deduplicates tabs and sums trusted prices into one QR without leaking files/tokens', async t => {
+    const previousVa = process.env.SEPAY_BIDV_VA;
+    t.after(() => { if (previousVa === undefined) delete process.env.SEPAY_BIDV_VA; else process.env.SEPAY_BIDV_VA = previousVa; });
+    process.env.SEPAY_BIDV_VA = '96247TESTONLY';
     setupPurchase(); mock.method(Checkout, 'findOne', () => query(null));
     let saved;
     mock.method(Checkout, 'create', async data => { saved = data; return { _id: orderId, status: 'pending', ...data }; });
@@ -172,6 +175,7 @@ test('mixed carts send course codes and all purchased tabs together in a single 
 
 test('SePay confirms the exact bulk total once; repeated webhooks and worker runs do not send one email per product', async () => {
     process.env.SEPAY_WEBHOOK_API_KEY = 'fixture-key';
+    process.env.SEPAY_BIDV_VA = '96247TESTONLY';
     const order = { ...bulkOrder(), status: 'pending', accountNumber: '123456' };
     const { messages } = setupMail(order);
     mock.method(Checkout, 'findOne', () => query(order));
@@ -182,7 +186,7 @@ test('SePay confirms the exact bulk total once; repeated webhooks and worker run
         if (order.status !== 'pending') return query(null);
         confirmations++; Object.assign(order, update.$set); return query(order);
     });
-    const payload = { id: 1234, transferType: 'in', transferAmount: order.amount, accountNumber: order.accountNumber, content: order.reference };
+    const payload = { id: 1234, transferType: 'in', transferAmount: order.amount, accountNumber: 'linked-account-fixture', gateway: 'BIDV', subAccount: '96247TESTONLY', content: order.reference };
     const webhook = async body => { const res = response(); await require('../src/modules/enrollments/online.controller.js').webhook({ get: () => 'Apikey fixture-key', body }, res, next); assert.deepEqual(res.data, { success: true }); };
     await webhook({ ...payload, id: 1233, transferAmount: 30000 }); await payments.deliverEmail(orderId);
     assert.equal(order.status, 'pending'); assert.equal(messages.length, 0);

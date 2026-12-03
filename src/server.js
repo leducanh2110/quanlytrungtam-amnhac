@@ -18,11 +18,11 @@ async function start() {
         listener.once('error', reject);
         listener.once('listening', () => { listener.removeListener('error', reject); resolve(listener); });
     }));
-    let emailTimer, noticeTimer, cleanupTimer;
+    let emailTimer, cleanupTimer;
     let stopping;
     const stop = () => stopping ||= (async () => {
         server.close(); server.closeAllConnections(); clearInterval(cleanupTimer);
-        await Promise.all([emailTimer?.stop(), noticeTimer?.stop()]);
+        await emailTimer?.stop();
         require('./shared/storage/objects.js').close();
         require('./shared/storage/public-images.js').clear();
         await require('mongoose').disconnect();
@@ -31,7 +31,6 @@ async function start() {
     try {
         await startupStep('workers', () => {
             emailTimer = startEmailWorker();
-            noticeTimer = require('./modules/tuition/service.js').startNoticeWorker();
             cleanupTimer = setInterval(() => require('./modules/materials/storage.js').retryCleanup().catch(() => console.error('Storage cleanup deferred.')), 60000);
             cleanupTimer.unref();
         });

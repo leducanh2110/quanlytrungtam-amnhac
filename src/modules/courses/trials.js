@@ -1,6 +1,7 @@
 const fs = require('fs/promises');
 const path = require('path');
 const Course = require('./model.js');
+const { isPublicCourse } = require('./catalog.js');
 const { fail } = require('../lectures/storage.js');
 
 const directory = path.join(require('../../config/paths.js').private, 'course-trials');
@@ -15,9 +16,9 @@ async function remove(filename) {
     if (!filename) return;
     await fs.unlink(location(filename)).catch(error => { if (error.code !== 'ENOENT') console.error('Không thể dọn video học thử:', error.code); });
 }
-async function course(id) {
+async function course(id, publicOnly = false) {
     const doc = await Course.findById(id).select('+trialVideo');
-    if (!doc) throw fail(404, 'Không tìm thấy khóa học.');
+    if (!doc || (publicOnly && !isPublicCourse(doc))) throw fail(404, 'Không tìm thấy khóa học.');
     return doc;
 }
 function metadata(doc, admin = false) {

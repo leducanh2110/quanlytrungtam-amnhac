@@ -69,7 +69,7 @@ test('isolated MongoDB A03: a competing cart is retired without deleting history
 
 let transactionNumber = 100000;
 const bankEvent = order => ({ id: ++transactionNumber, transferType: 'in', transferAmount: order.amount,
-    accountNumber: order.accountNumber, content: order.reference });
+    accountNumber: 'linked-account-fixture', gateway: 'BIDV', subAccount: '96247TESTONLY', content: order.reference });
 
 test('isolated MongoDB A04: concurrent webhook replays commit one payment and repair access idempotently', { skip: !enabled }, async () => {
     const { order, enrollment } = await fixture(); await preparation.prepare(order);
@@ -125,7 +125,7 @@ function emailFixture() {
 function checkoutFixture() {
     Object.assign(process.env, { EMAIL_PROVIDER: 'brevo', BREVO_API_KEY: 'isolated-test-only',
         BREVO_SENDER_EMAIL: 'sender@example.test', APP_URL: 'https://center.example.test',
-        SEPAY_ACCOUNT_NUMBER: 'fixture', SEPAY_BANK: 'Fixture', SEPAY_WEBHOOK_API_KEY: 'isolated-test-only' });
+        SEPAY_BIDV_VA: '96247TESTONLY', SEPAY_WEBHOOK_API_KEY: 'isolated-test-only' });
 }
 const httpResult = () => ({ statusCode: 200, status(code) { this.statusCode = code; return this; }, set() { return this; }, json(data) { this.data = data; return this; } });
 const invokeCheckout = async (action, req) => { const res = httpResult(); await action(req, res, error => { throw error; }); assert.ok(res.statusCode < 400); return res.data; };
@@ -157,20 +157,6 @@ test('isolated MongoDB P05: the cart API releases an expired cart key and reuses
     assert.equal(history.orders.find(order => String(order._id) === String(first._id)).items[0].title, course.title);
 });
 
-test('isolated MongoDB P05: tuition can create a new QR without deleting or paying the monthly debt', { skip: !enabled }, async () => {
-    checkoutFixture(); const base = await fixture(), Fee = require('../src/modules/tuition/model.js');
-    const fee = await Fee.create({ targetKey: String(id()), period: '2026-11', title: 'Isolated monthly fee', student: base.student,
-        course: base.course._id, amount: 1000, enrollmentType: 'online_group', dueDate: new Date(Date.now() + 86400000), createdBy: id() });
-    const req = { user: { id: String(base.student), role: 'student' }, params: { id: String(fee._id) }, body: {} };
-    const controller = require('../src/modules/tuition/controller.js'), first = await invokeCheckout(controller.checkout, req);
-    await Checkout.updateOne({ _id: first._id }, { $set: { expiresAt: new Date(0) } });
-    const cancelled = await invokeCheckout(controller.getCheckout, req); assert.equal(cancelled.status, 'cancelled');
-    const second = await invokeCheckout(controller.checkout, req);
-    assert.notEqual(String(second._id), String(first._id)); assert.equal(second.status, 'pending');
-    assert.equal((await Fee.findById(fee._id)).status, 'pending'); assert.equal(String((await Fee.findById(fee._id)).checkout), String(second._id));
-    assert.equal(String((await Checkout.findById(first._id)).cancelledTuition), String(fee._id));
-    assert.equal(String((await invokeCheckout(controller.getCheckout, req))._id), String(second._id));
-});
 
 test('isolated MongoDB P05: guest tokens preserve cancelled purchases while a fresh token creates a new tab order', { skip: !enabled }, async () => {
     checkoutFixture(); const Product = require('../src/modules/tabs/model.js');
@@ -263,13 +249,12 @@ test('isolated MongoDB A07: coupon holds expire without consuming usage; cancell
     assert.ok(saved.usedBy.every(entry => !entry.latePayment));
 });
 
-for (const kind of ['course', 'cart', 'digital', 'tuition']) {
+for (const kind of ['course', 'cart', 'digital']) {
     test(`isolated MongoDB P05: ${kind} cancellation preserves history, releases unique identity and refuses late duplicate transfers`, { skip: !enabled }, async () => {
         const base = await fixture();
         if (kind !== 'course') {
             await Checkout.updateOne({ _id: base.order._id }, { $set: { kind,
-                ...(kind === 'cart' ? { cartKey: String(id()), enrollments: [base.enrollment._id] } : {}),
-                ...(kind === 'tuition' ? { tuition: id() } : {}) }, $unset: { enrollment: 1 } });
+                ...(kind === 'cart' ? { cartKey: String(id()), enrollments: [base.enrollment._id] } : {}) }, $unset: { enrollment: 1 } });
         }
         await claims.claim([base.enrollment._id], base.order._id, base.student);
         await Checkout.updateOne({ _id: base.order._id }, { $set: { ready: true, expiresAt: new Date(Date.now() - 1) } });
@@ -280,9 +265,8 @@ for (const kind of ['course', 'cart', 'digital', 'tuition']) {
         assert.equal(cancelled.status, 'cancelled'); assert.equal(cancelled.reference, original.reference);
         assert.equal(cancelled.amount, original.amount); assert.ok(cancelled.cancellationCleanedAt);
         assert.equal(cancelled.lineItems[0].title, original.lineItems[0].title);
-        assert.equal(cancelled.enrollment, undefined); assert.equal(cancelled.tuition, undefined); assert.equal(cancelled.cartKey, undefined);
+        assert.equal(cancelled.enrollment, undefined); assert.equal(cancelled.cartKey, undefined);
         if (kind === 'course') assert.equal(String(cancelled.cancelledEnrollment), String(base.enrollment._id));
-        if (kind === 'tuition') assert.equal(String(cancelled.cancelledTuition), String(original.tuition));
         if (['course', 'cart'].includes(kind)) assert.equal((await Enrollment.findById(base.enrollment._id)).paymentOrder, undefined);
         assert.equal((await Enrollment.findById(base.enrollment._id)).status, 'pending');
         assert.equal((await Transaction.findById(String(payload.id))).reason, 'ORDER_CANCELLED');
@@ -336,28 +320,32 @@ test('isolated MongoDB P05: a new course attempt has a new QR and active identit
 test('isolated MongoDB A04: missed webhooks are recovered with numeric IDs and a durable cursor; failed/truncated API responses never advance it', { skip: !enabled }, async () => {
     const { order } = await fixture(); await preparation.prepare(order);
     const payload = bankEvent(order), urls = [];
-    Object.assign(process.env, { SEPAY_RECONCILIATION_ENABLED: 'true', SEPAY_API_TOKEN: 'fixture-read-only-token', SEPAY_ACCOUNT_NUMBER: 'fixture' });
+    Object.assign(process.env, { SEPAY_RECONCILIATION_ENABLED: 'true', SEPAY_API_TOKEN: 'fixture-read-only-token', SEPAY_BIDV_RECONCILIATION_ACCOUNT_NUMBER: 'linked-account-fixture' });
     let mode = 'success';
     mock.method(global, 'fetch', async (url, options) => {
         assert.equal(url.origin + url.pathname, 'https://my.sepay.vn/userapi/transactions/list'); urls.push(new URL(url));
         assert.equal(options.method || 'GET', 'GET');
         if (mode === 'failure') return new Response('Do not log this provider body', { status: 503 });
-        return Response.json({ status: 200, error: null, transactions: mode === 'truncated' ? Array(5000).fill({}) : [{
-            id: String(payload.id), account_number: payload.accountNumber, amount_in: String(payload.transferAmount) + '.00',
+        const bidvPayment = {
+            id: String(payload.id), account_number: payload.accountNumber, bank_brand_name: payload.gateway, sub_account: payload.subAccount, amount_in: String(payload.transferAmount) + '.00',
             amount_out: '0.00', transaction_content: payload.content,
-        }] });
+        };
+        return Response.json({ status: 200, error: null, transactions: mode === 'truncated' ? Array(5000).fill({}) : [
+            { ...bidvPayment, id: String(payload.id - 1), sub_account: '' }, bidvPayment,
+        ] });
     });
     const sync = require('../src/modules/payments/reconciliation.js');
     assert.equal((await sync.sync()).received, 1);
+    assert.equal(urls[0].searchParams.get('account_number'), 'linked-account-fixture');
     assert.equal((await Checkout.findById(order._id)).status, 'paid');
-    assert.equal((await SyncState.findById('sepay-v1')).lastTransactionId, String(payload.id));
-    mode = 'failure'; await SyncState.updateOne({ _id: 'sepay-v1' }, { $set: { nextRunAt: new Date(0) } });
+    assert.equal((await SyncState.findById(sync.stateId)).lastTransactionId, String(payload.id));
+    mode = 'failure'; await SyncState.updateOne({ _id: sync.stateId }, { $set: { nextRunAt: new Date(0) } });
     await assert.rejects(sync.sync(), error => error.code === 'SEPAY_RECONCILIATION_HTTP_503');
     assert.equal(urls[1].searchParams.get('since_id'), String(payload.id - 100));
-    assert.equal((await SyncState.findById('sepay-v1')).lastTransactionId, String(payload.id));
-    mode = 'truncated'; await SyncState.updateOne({ _id: 'sepay-v1' }, { $set: { nextRunAt: new Date(0) } });
+    assert.equal((await SyncState.findById(sync.stateId)).lastTransactionId, String(payload.id));
+    mode = 'truncated'; await SyncState.updateOne({ _id: sync.stateId }, { $set: { nextRunAt: new Date(0) } });
     await assert.rejects(sync.sync(), error => error.code === 'SEPAY_RECONCILIATION_LIMIT');
-    assert.equal((await SyncState.findById('sepay-v1')).lastTransactionId, String(payload.id));
+    assert.equal((await SyncState.findById(sync.stateId)).lastTransactionId, String(payload.id));
 });
 
 test('isolated MongoDB A06: concurrent intentional resend requests queue a single new delivery generation', { skip: !enabled }, async () => {
@@ -416,18 +404,29 @@ test('isolated MongoDB A06: ambiguous legacy email attempts require review befor
 
 test('isolated MongoDB P05: npm start stays available through a worker tick and automatically cancels expired orders', { skip: !enabled, timeout: 60000 }, async t => {
     const fs = require('node:fs/promises'), path = require('node:path'), os = require('node:os');
-    const { spawn, execFile } = require('node:child_process');
+    const { spawn } = require('node:child_process');
     const npm = process.env.npm_execpath || path.join(path.dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js');
     assert.ok((await fs.stat(npm)).isFile(), 'Run this integration test through npm run test:db');
     const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'dat-npm-start-test-'));
     const preload = path.join(directory, 'no-external-services.cjs');
-    await fs.writeFile(preload, `require(${JSON.stringify(require.resolve('nodemailer'))}).createTransport = () => ({ sendMail: async () => { throw new Error('Email disabled in isolated startup test'); }, close() {} }); global.fetch = async () => { throw new Error('External HTTP disabled in isolated startup test'); };`);
+    const stopFile = path.join(directory, 'stop-server');
+    const entry = path.resolve(__dirname, '../src/server.js');
+    await fs.writeFile(preload, `require(${JSON.stringify(require.resolve('nodemailer'))}).createTransport = () => ({ sendMail: async () => { throw new Error('Email disabled in isolated startup test'); }, close() {} }); global.fetch = async () => { throw new Error('External HTTP disabled in isolated startup test'); };
+if (process.platform === 'win32' && process.argv[1] && require('node:path').resolve(process.argv[1]) === ${JSON.stringify(entry)}) {
+    const timer = setInterval(() => {
+        if (process.listenerCount('SIGTERM') && require('node:fs').existsSync(${JSON.stringify(stopFile)})) {
+            clearInterval(timer);
+            process.emit('SIGTERM');
+        }
+    }, 100);
+    timer.unref();
+}`);
     let child;
     t.after(async () => {
         try {
             if (child && child.exitCode === null && child.signalCode === null) {
                 const ended = new Promise(resolve => child.once('exit', resolve));
-                if (process.platform === 'win32') await new Promise((resolve, reject) => execFile('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true }, error => error ? reject(new Error('Could not stop owned npm start process tree')) : resolve()));
+                if (process.platform === 'win32') await fs.writeFile(stopFile, 'stop');
                 else process.kill(-child.pid, 'SIGTERM');
                 await Promise.race([ended, new Promise(resolve => setTimeout(resolve, 3000))]);
                 assert.ok(child.exitCode !== null || child.signalCode !== null, 'Owned npm start process must terminate');

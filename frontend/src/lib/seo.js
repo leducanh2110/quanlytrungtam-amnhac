@@ -3,11 +3,11 @@ export const DEFAULT_SITE_ORIGIN = 'https://dat-music-center.vercel.app';
 export const PUBLIC_PAGES = {
   '/': {
     title: 'DAT Music Center — Khóa học âm nhạc, guitar và piano',
-    description: 'Khám phá khóa học guitar, piano và thanh nhạc tại DAT Music Center. Chọn tự học qua video, học 1 kèm 1 hoặc học theo lớp cùng giảng viên.',
+    description: 'Khám phá khóa học guitar, piano và thanh nhạc tại DAT Music Center. Tự học theo tiến độ của bạn qua video và tài liệu.',
   },
   '/courses': {
     title: 'Tất cả khóa học | DAT music center',
-    description: 'Tìm khóa học âm nhạc tại DAT Music Center. Xem nội dung, giảng viên, video học thử và chọn hình thức tự học, học 1 kèm 1 hoặc học theo lớp.',
+    description: 'Tìm khóa học âm nhạc tại DAT Music Center. Xem nội dung, giảng viên, video học thử và bộ tài liệu tự học.',
   },
   '/tabs': {
     title: 'Tab Guitar & Bản nhạc | DAT music center',

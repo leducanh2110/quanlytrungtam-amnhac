@@ -1,9 +1,11 @@
+const { isStoreOrder } = require('./order-kinds.js');
 const { createHash, randomUUID } = require('node:crypto');
 const Transaction = require('./transaction.model.js');
 const Checkout = require('./checkout.model.js');
+const bank = require('./bank.js');
 
 function normalize(body) {
-    const { id, transferAmount, transferType, accountNumber } = body;
+    const { id, transferAmount, transferType, accountNumber } = body || {};
     if ((!Number.isSafeInteger(id) && !(typeof id === 'string' && /^[1-9]\d{0,18}$/.test(id))) || Number(id) <= 0
         || !Number.isSafeInteger(transferAmount) || transferAmount <= 0 || !['in', 'out'].includes(transferType)
         || typeof accountNumber !== 'string' || !accountNumber || accountNumber.length > 64) {
@@ -11,9 +13,14 @@ function normalize(body) {
     }
     const content = typeof body.content === 'string' ? body.content.slice(0, 4096) : '';
     const code = typeof body.code === 'string' ? body.code.slice(0, 100) : '';
+    const gateway = bank.field(body.gateway);
+    const subAccount = bank.field(body.subAccount);
     const references = [...new Set(`${code} ${content}`.toUpperCase().match(/\bGC[A-F0-9]{20}\b/g) || [])].sort();
-    const fingerprint = createHash('sha256').update(JSON.stringify([String(id), transferAmount, transferType, accountNumber, references])).digest('hex');
-    return { _id: String(id), amount: transferAmount, direction: transferType, accountNumber, content, references, fingerprint };
+    const identity = [String(id), transferAmount, transferType, accountNumber, references];
+    // Keep the original fingerprint for legacy transfers without a VA.
+    if (gateway === 'BIDV' || subAccount) identity.push(gateway, subAccount);
+    const fingerprint = createHash('sha256').update(JSON.stringify(identity)).digest('hex');
+    return { _id: String(id), amount: transferAmount, direction: transferType, accountNumber, gateway, subAccount, content, references, fingerprint };
 }
 
 async function record(body, source = 'webhook') {
@@ -40,27 +47,35 @@ async function processEvent(id) {
     const event = await Transaction.findOneAndUpdate({ _id: id, conflictAt: null,
         $or: [{ lockUntil: null }, { lockUntil: { $lt: now } }] }, {
         $set: { lockToken: token, lockUntil: new Date(Date.now() + 120000) }, $inc: { attempts: 1 },
-    }, { returnDocument: 'after' }).select('+accountNumber');
+    }, { returnDocument: 'after' }).select('+gateway +subAccount');
     if (!event) return;
     const owned = { _id: event._id, lockToken: token, conflictAt: null };
     const finish = (state, reason, checkout) => Transaction.updateOne(owned, { $set: { state, reason,
         ...(checkout ? { checkout } : {}), nextAttemptAt: new Date(Date.now() + 300000) }, $unset: { lockToken: 1, lockUntil: 1 } });
     try {
+        if (event.resolution?.status) return await finish(event.state, event.reason, event.checkout);
+        if (event.state === 'matched') return await finish(event.state, event.reason, event.checkout);
         if (event.direction !== 'in') return await finish('ignored', 'OUTGOING');
         if (event.references.length !== 1) return await finish('review', event.references.length ? 'AMBIGUOUS_REFERENCE' : 'REFERENCE_MISSING');
         let order = await Checkout.findOne({ reference: event.references[0] });
         if (!order) return await finish('review', 'ORDER_NOT_FOUND');
         if (order.ready === false || order.preparationAbandonedAt) return await finish('review', 'CHECKOUT_NOT_READY', order._id);
+        if (!isStoreOrder(order)) {
+            if (order.status === 'paid' && order.transactionId === event._id) return await finish('matched', 'PAID', order._id);
+            return await finish('review', 'RETIRED_ORDER', order._id);
+        }
         order = await require('./expiry.js').expire(order);
         if (order.status === 'cancelled') return await finish('review', 'ORDER_CANCELLED', order._id);
-        if (order.accountNumber !== event.accountNumber) return await finish('review', 'ACCOUNT_MISMATCH', order._id);
+        const target = bank.destination();
+        if (!target) throw new Error('SEPAY_BIDV_VA is missing or invalid');
+        if (!bank.matches(event, target)) return await finish('review', 'ACCOUNT_MISMATCH', order._id);
         if (order.amount !== event.amount) return await finish('review', 'AMOUNT_MISMATCH', order._id);
         let paid = order;
         if (order.status === 'paid' && order.transactionId !== event._id) return await finish('review', 'ALREADY_PAID', order._id);
         if (order.status === 'pending') {
             try {
                 paid = await Checkout.findOneAndUpdate({ _id: order._id, status: 'pending', ready: { $ne: false }, ...require('./expiry.js').payable(new Date()) }, {
-                    $set: { status: 'paid', paidAt: new Date(), transactionId: event._id },
+                    $set: { status: 'paid', paidAt: new Date(), transactionId: event._id, ...target },
                 }, { returnDocument: 'after' });
             } catch (error) {
                 if (error.code !== 11000) throw error;

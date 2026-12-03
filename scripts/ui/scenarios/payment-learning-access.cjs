@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 
 module.exports = async ({ evaluate, view, wait, pass, state, courses, enrollmentIds, user }) => {
-    state.studentGroup = 'self'; state.paid = false; state.hasEnrollment = true;
+    state.paid = false; state.hasEnrollment = true;
     state.order = { _id: '0123456789abcdef01234568', kind: 'cart', enrollments: enrollmentIds,
         amount: 240000, originalAmount: 300000, discountAmount: 60000,
         reference: 'GC12345678901234567890', bank: 'Test Bank', accountNumber: '123456',

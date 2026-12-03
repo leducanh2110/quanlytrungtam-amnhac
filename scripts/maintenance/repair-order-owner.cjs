@@ -41,8 +41,8 @@ async function main() {
     const [otherOrders, progress, fees, consultations] = await Promise.all([
         Checkout.countDocuments({ _id: { $ne: order._id }, $or: [{ enrollment: source._id }, { enrollments: source._id }, { 'lineItems.enrollment': source._id }] }),
         Progress.countDocuments({ enrollment: source._id }),
-        require('../../src/modules/tuition/model.js').countDocuments({ enrollment: source._id }),
-        require('../../src/modules/enrollments/consultation.model.js').countDocuments({ enrollment: source._id }),
+        mongoose.connection.collection('monthlyfees').countDocuments({ enrollment: source._id }),
+        mongoose.connection.collection('consultations').countDocuments({ enrollment: source._id }),
     ]);
     assert(!otherOrders && !progress && !fees && !consultations, 'Source registration has other linked data; manual review required');
     if (!args.includes('--apply')) { console.log(JSON.stringify({ dryRun: true, reference, from, to, mergeInto: id(targets[0]) })); return; }

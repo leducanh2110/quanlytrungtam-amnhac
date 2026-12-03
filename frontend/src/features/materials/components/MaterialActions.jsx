@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { Download, Eye, FileText } from 'lucide-react';
 import { Button, Modal } from '../../../components/ui/index.jsx';
 import { materialService } from '../api/material.js';
@@ -18,7 +17,7 @@ function DownloadAction({ material, disabled = false, compact = false }) {
     <Button size="sm" variant="secondary" onClick={download} disabled={disabled} loading={busy} aria-label={`Tải xuống: ${material.title}`} title="Tải xuống">
       <Download className="w-4 h-4" />{!compact && 'Tải xuống'}
     </Button>
-    {error && <p role="alert" className="mt-2 text-sm text-red-600 max-w-64">{error.message} {error.paymentPath && <Link className="underline" to={error.paymentPath}>Thanh toán học phí</Link>}</p>}
+    {error && <p role="alert" className="mt-2 text-sm text-red-600 max-w-64">{error.message}</p>}
   </div>;
 }
 
@@ -40,7 +39,7 @@ function MaterialReader({ material }) {
       objectUrl = URL.createObjectURL(data);
       setView({ url: objectUrl, mime: data.type });
     }).catch(error => { if (!controller.signal.aborted) fail(error); });
-    // Recheck enrollment and monthly tuition while the reader remains open.
+    // Recheck enrollment access while the reader remains open.
     const check = async () => {
       try { await materialService.getById(material._id, { signal: controller.signal }); }
       catch (error) { if (!controller.signal.aborted && [401, 403, 404].includes(error.response?.status)) { controller.abort(); fail(error); } }
@@ -61,7 +60,6 @@ function MaterialReader({ material }) {
     </div>
     {view.loading ? <p role="status" className="py-16 text-center text-slate-500">Đang mở tài liệu...</p> : view.error ? <div role="alert" className="p-5 rounded-xl bg-amber-50 text-amber-900 space-y-3">
       <p>{view.error.message}</p>
-      {view.error.paymentPath && <Link className="block underline" to={view.error.paymentPath}>Xem & thanh toán học phí</Link>}
       {!view.blocked && <Button size="sm" variant="secondary" onClick={retry}>Thử mở lại</Button>}
     </div> : <>
       {kind === 'pdf' && <iframe tabIndex={0} title={`Xem tài liệu: ${material.title}`} src={view.url} className="w-full h-[65dvh] min-h-64 rounded-xl border border-slate-200 bg-slate-100" />}

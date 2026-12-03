@@ -43,11 +43,10 @@ exports.session = endpoint(async (req, res) => {
 });
 
 exports.inbox = endpoint(async (req, res) => {
-    // An unpaid registration/class placement never makes its owner a learner.
     const result = await Conversation.aggregate([
         { $lookup: { from: User.collection.name, localField: 'user', foreignField: '_id', as: 'account' } },
         { $unwind: { path: '$account', preserveNullAndEmptyArrays: true } },
-        require('../users/roles.js').paidLookup({ $ifNull: ['$user', null] }),
+        ...require('../users/roles.js').learnerLookups({ $ifNull: ['$user', null] }),
         { $lookup: { from: Message.collection.name, let: { thread: '$_id' }, pipeline: [
             { $match: { $expr: { $eq: ['$conversation', '$$thread'] } } }, { $sort: { _id: -1 } }, { $limit: 1 },
         ], as: 'last' } },

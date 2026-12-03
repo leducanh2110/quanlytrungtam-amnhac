@@ -157,7 +157,7 @@ test('unfiltered courses keep the array response and support newest and descendi
     for (const suffix of ['', '?search=&category=&minPrice=&maxPrice=&sort=newest', '?sort=price_desc']) {
         const result = await request(`/courses${suffix}`);
         assert.equal(result.status, 200); assert.deepEqual(await result.json(), []);
-        assert.deepEqual(filter, {});
+        assert.deepEqual(filter, { onlineFormats: { $in: ['self_paced', null] } });
         assert.deepEqual(sort, suffix.includes('price_desc') ? { price: -1, _id: -1 } : { createdAt: -1, _id: -1 });
     }
 });
@@ -228,6 +228,8 @@ test('public course details populate category and preserve missing course handli
     const request = await serve(t);
     const result = await request(`/courses/${courseId}`);
     assert.equal(result.status, 200); assert.equal((await result.json()).category.name, category.name);
+    mock.method(Course, 'findById', () => query({ _id: courseId, title: 'Retired course', onlineFormats: ['group'] }));
+    assert.equal((await request(`/courses/${courseId}`)).status, 404);
     mock.method(Course, 'findById', () => query(null));
     assert.equal((await request(`/courses/${courseId}`)).status, 404);
     assert.equal((await request('/courses/invalid!id')).status, 400);

@@ -9,12 +9,12 @@ const express = require('express');
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 const root = path.resolve(__dirname, '../..');
 const user = { id: '0123456789abcdef01234567', name: 'Học viên', email: 'student@example.com', role: 'student', phoneNumber: '', avatar: '' };
-const emptyBuyer = { id: '999999999999999999999999', name: 'Học viên lớp chưa mua hàng', email: 'empty@example.com', role: 'student' };
+const emptyBuyer = { id: '999999999999999999999999', name: 'Học viên chưa mua hàng', email: 'empty@example.com', role: 'student' };
 const category = { _id: '0123456789abcdef01234560', name: 'Guitar Acoustic', slug: 'guitar-acoustic', order: 0 };
 const otherCategory = { _id: '0123456789abcdef01234570', name: 'Guitar Điện', slug: 'guitar-dien', order: 1 };
 const categories = [category, otherCategory];
 const courses = [
-    { _id: '0123456789abcdef01234561', slug: 'guitar-co-ban', title: 'Guitar Cơ Bản', description: 'Học guitar từ những hợp âm đầu tiên.', image: '/uploads/course-images/01234567-89ab-cdef-0123-456789abcde1.jpg', price: 100000, duration: '3 tháng', category, onlineFormats: ['self_paced', 'one_to_one', 'group'] },
+    { _id: '0123456789abcdef01234561', slug: 'guitar-co-ban', title: 'Guitar Cơ Bản', description: 'Học guitar từ những hợp âm đầu tiên.', image: '/uploads/course-images/01234567-89ab-cdef-0123-456789abcde1.jpg', price: 100000, duration: '3 tháng', category, onlineFormats: ['self_paced'] },
     { _id: '0123456789abcdef01234562', slug: 'guitar-nang-cao', title: 'Guitar Nâng Cao', description: 'Học fingerstyle nâng cao.', image: '/uploads/course-images/01234567-89ab-cdef-0123-456789abcde2.jpg', price: 200000, category: otherCategory, onlineFormats: ['self_paced'] },
 ];
 const enrollmentIds = ['0123456789abcdef01234563', '0123456789abcdef01234564'];
@@ -30,12 +30,8 @@ const summary = (index = 0) => ({ enrollment: enrollmentIds[index], enrollmentTy
     percentage: (index ? state.completeOther : state.complete).size * 50, completedThisWeek: (index ? state.completeOther : state.complete).size });
 const payment = () => state.order && ({ ...state.order, status: state.paid ? 'paid' : 'pending', emailSentAt: state.paid ? new Date().toISOString() : null });
 const learningFlags = () => {
-    if (state.customerRole === 'guest') return { role: 'guest', hasSelfPaced: false, hasLiveLearning: false,
-        hasEnrollment: false, canUseLearning: false, canPayTuition: !!state.tuitionBill };
-    if (state.pendingOnly) return { hasSelfPaced: false, hasLiveLearning: false, hasEnrollment: false, canUseLearning: false, canPayTuition: !!state.tuitionBill };
-    const hasSelfPaced = state.studentGroup ? ['self', 'both'].includes(state.studentGroup) : state.hasEnrollment;
-    const hasLiveLearning = state.studentGroup ? ['live', 'both'].includes(state.studentGroup) : !!state.liveMonthly;
-    return { ...(state.customerRole ? { role: state.customerRole } : {}), hasSelfPaced, hasLiveLearning, hasEnrollment: hasSelfPaced || hasLiveLearning, canUseLearning: hasSelfPaced || hasLiveLearning };
+    const hasSelfPaced = !state.pendingOnly && state.customerRole !== 'guest' && !!state.hasEnrollment;
+    return { ...(state.customerRole ? { role: state.customerRole } : {}), hasSelfPaced, hasEnrollment: hasSelfPaced, canUseLearning: hasSelfPaced };
 };
 
 function materialPdf() {
@@ -91,7 +87,7 @@ async function main() {
     };
     const searchMatches = (text, values) => !text || values.some(value => typeof value === 'string' && new RegExp(require('../../src/shared/utils/search.js')(text), 'i').test(value));
     app.get('/api/auth/profile', (req, res) => res.json(req.headers.authorization?.includes('test-empty') ? emptyBuyer : { ...user, role: req.headers.authorization?.includes('admin') ? 'admin' : req.headers.authorization?.includes('teacher') ? 'teacher' : state.customerRole || 'student' }));
-    app.get('/api/auth/learning-access', (req, res) => res.json(req.headers.authorization?.includes('test-empty') ? { hasEnrollment: true, canUseLearning: true, hasSelfPaced: false, hasLiveLearning: true } : learningFlags()));
+    app.get('/api/auth/learning-access', (req, res) => res.json(req.headers.authorization?.includes('test-empty') ? { hasEnrollment: true, canUseLearning: true, hasSelfPaced: false } : learningFlags()));
     app.get('/api/payment-operations', (req, res) => {
         assert.ok(req.headers.authorization?.includes('admin'));
         res.json({ items: [{ _id: '123', amount: 1000, references: ['GC12345678901234567890'], state: 'review', reason: 'AMOUNT_MISMATCH', createdAt: new Date().toISOString() }],
@@ -116,8 +112,7 @@ async function main() {
         });
         const revenue = months.reduce((sum, row) => ({ total: sum.total + row.total, courses: sum.courses + row.courses, digital: sum.digital + row.digital, orders: sum.orders + row.orders }), { total: 0, courses: 0, digital: 0, orders: 0 });
         res.json({ year, timeZone: 'Asia/Ho_Chi_Minh', generatedAt: new Date().toISOString(), availableYears: [dashboardYear, dashboardYear - 1, dashboardYear - 2],
-            totals: state.dashboardEmpty ? { students: 0, teachers: 0, classes: 0, courses: 0, revenue: 0, paidOrders: 0 } : { students: 18, teachers: 4, classes: 8, courses: 5, revenue: 12900000, paidOrders: 14 },
-            classStatus: [{ key: 'upcoming', label: 'Sắp tới', value: state.dashboardEmpty ? 0 : 3 }, { key: 'active', label: 'Đang học', value: state.dashboardEmpty ? 0 : 4 }, { key: 'finished', label: 'Đã kết thúc', value: state.dashboardEmpty ? 0 : 1 }],
+            totals: state.dashboardEmpty ? { students: 0, teachers: 0, courses: 0, revenue: 0, paidOrders: 0 } : { students: 18, teachers: 4, courses: 5, revenue: 12900000, paidOrders: 14 },
             revenue: { ...revenue, months, undated: { orders: 0, amount: 0 } } });
     });
     app.post('/api/contacts', (req, res) => { state.contact = req.body; res.status(201).json({ message: 'Đã gửi yêu cầu liên hệ. Admin sẽ xem và phản hồi qua email bạn cung cấp.' }); });
@@ -199,7 +194,7 @@ async function main() {
     app.get('/api/categories', (req, res) => res.json(categories));
     app.post('/api/categories', (req, res) => { const item = { ...req.body, _id: '0123456789abcdef01234571', slug: 'new-category' }; categories.push(item); res.status(201).json(item); });
     app.put('/api/categories/:id', (req, res) => { const item = categories.find(item => item._id === req.params.id); Object.assign(item, req.body); res.json(item); });
-    app.get('/api/courses', (req, res) => {
+    app.get(['/api/courses', '/api/courses/manage'], (req, res) => {
         if (state.failCourses) return res.status(503).json({ message: 'Không thể tải khóa học thử nghiệm.' });
         state.courseQueries ||= []; state.courseQueries.push({ ...req.query });
         let rows = courses.filter(course => searchMatches(req.query.search, [course.title, course.description]) && (!req.query.category || course.category?._id === req.query.category)
@@ -250,7 +245,6 @@ async function main() {
             _id: profile._id, name: teacher.name, image: profile.image, specialty: profile.specialty, biography: profile.biography,
         } : null });
     });
-    app.get('/api/classes/by-course/:id', (req, res) => res.json({ classes: [] }));
     app.get('/api/users/teachers/public', (req, res) => {
         state.teacherRequests = (state.teacherRequests || 0) + 1;
         const reply = () => state.failTeachers ? res.status(503).json({ message: 'Không thể tải danh sách giảng viên thử nghiệm.' }) : res.json({ teachers: state.emptyTeachers ? [] : teacherAccounts });
@@ -268,56 +262,8 @@ async function main() {
         res.json({ users, total: users.length });
     });
     app.put('/api/users/:id', (req, res) => { const item = accounts.find(item => item._id === req.params.id); Object.assign(item, req.body); res.json({ user: item }); });
-    const advising = { _id: '0123456789abcdef01234576', course: courses[0], student: accounts[0], status: 'new', enrollment: { _id: enrollmentIds[0], enrollmentType: 'online_group', status: 'pending', classId: null }, messages: [{ _id: 'intro', role: 'student', text: 'Em muốn học lớp online buổi tối.', sentAt: new Date().toISOString() }] };
-    const onlineClass = { _id: '0123456789abcdef01234577', name: 'Lớp online buổi tối', course: courses[0], teacher: { name: 'Minh Giảng viên' }, mode: 'online', status: 'upcoming', maxStudents: 10, students: [] };
-    accounts[0].learning = {
-        courses: [
-            { _id: courses[0]._id, title: courses[0].title, throughClass: true, registrations: [{ _id: enrollmentIds[0], enrollmentType: 'online_self_paced', status: 'confirmed', activated: true }] },
-            { _id: courses[1]._id, title: courses[1].title, throughClass: false, registrations: [{ _id: enrollmentIds[1], enrollmentType: 'online_1v1', status: 'pending', activated: false, class: { _id: '0123456789abcdef01234599', name: 'Lớp 1–1 chờ duyệt' } }] },
-        ],
-        classes: [{ _id: onlineClass._id, name: onlineClass.name, course: { _id: courses[0]._id, title: courses[0].title }, mode: 'online', status: 'upcoming', oneToOne: false }],
-    };
-    const liveEnrollmentId = '0123456789abcdef01234585';
-    state.fees = []; state.feeOrders = new Map();
-    const effectiveFee = fee => ({ ...fee, effectiveStatus: fee.status === 'paid' ? 'paid' : new Date(fee.dueDate) < new Date() ? 'overdue' : 'pending' });
-    const feeStats = fees => fees.reduce((sum, fee) => ({ count: sum.count + 1, amount: sum.amount + fee.amount,
-        paidCount: sum.paidCount + (fee.status === 'paid' ? 1 : 0), paidAmount: sum.paidAmount + (fee.status === 'paid' ? fee.amount : 0),
-        unpaidCount: sum.unpaidCount + (fee.status !== 'paid' ? 1 : 0), unpaidAmount: sum.unpaidAmount + (fee.status !== 'paid' ? fee.amount : 0),
-        overdueCount: sum.overdueCount + (effectiveFee(fee).effectiveStatus === 'overdue' ? 1 : 0) }),
-    { count: 0, amount: 0, paidCount: 0, paidAmount: 0, unpaidCount: 0, unpaidAmount: 0, overdueCount: 0 });
-    app.get('/api/classes/my', (req, res) => {
-        if (state.failMyClasses) return res.status(503).json({ message: 'Không thể tải lịch học thử nghiệm.' });
-        const tuitionBlocked = feeStats(state.fees).overdueCount > 0;
-        res.json({ classes: learningFlags().hasLiveLearning ? [{ ...onlineClass, students: undefined, schedule: [{ day: 'Monday', time: '18:00', room: '' }, { day: 'Wednesday', time: '19:00', room: '' }], enrollmentType: 'online_group', tuitionBlocked, activationRequired: false, canAccessLearning: !tuitionBlocked, ...(!tuitionBlocked ? { meetingUrl: 'https://example.com/online-room' } : {}) }] : [], pendingEnrollments: learningFlags().hasLiveLearning ? [{ _id: '0123456789abcdef01234586', course: courses[1], enrollmentType: 'offline_1v1', status: 'pending', teacher: { name: 'Minh Giảng viên' }, preferredTime: 'Chiều thứ Bảy' }] : [] });
-    });
-    app.get('/api/assignments/my', (req, res) => res.json({ assignments: [] }));
-    app.get('/api/submissions/my', (req, res) => res.json({ submissions: [] }));
-    const feeList = (req, res) => {
-        const fees = state.fees.filter(fee => (!req.query.period || fee.period === req.query.period) && (!req.query.classId || fee.class?._id === req.query.classId));
-        const rows = fees.map(effectiveFee).filter(fee => !req.query.status || fee.effectiveStatus === req.query.status);
-        res.json({ fees: rows, summary: feeStats(fees), byClass: fees.length ? [{ _id: onlineClass._id, classId: onlineClass._id, className: onlineClass.name, courseTitle: courses[0].title, ...feeStats(fees) }] : [], total: rows.length, totalPages: rows.length ? 1 : 0 });
-    };
-    app.get('/api/monthly-fees/mine', feeList); app.get('/api/monthly-fees', feeList);
-    app.get('/api/enrollments/admin/list', (req, res) => res.json([{ _id: liveEnrollmentId, course: courses[0], student: { _id: user.id, name: user.name, email: user.email }, classId: onlineClass, enrollmentType: 'online_group', status: 'confirmed' }]));
-    app.post('/api/monthly-fees', (req, res) => {
-        assert.ok(req.headers.authorization?.includes('admin'));
-        const exists = state.fees.some(fee => fee.period === req.body.period);
-        if (!exists) state.fees.push({ _id: '0123456789abcdef01234584', title: req.body.title, period: req.body.period, amount: req.body.amount,
-            dueDate: `${req.body.dueDate}T23:59:59.999+07:00`, status: 'pending', course: courses[0], class: onlineClass,
-            student: { _id: user.id, name: user.name, email: user.email }, studentName: user.name, studentEmail: user.email,
-            className: onlineClass.name, courseTitle: courses[0].title, enrollmentType: 'online_group', enrollment: liveEnrollmentId });
-        res.status(201).json({ created: exists ? 0 : 1, existing: exists ? 1 : 0, conflicts: [], message: exists ? 'Đã tạo 0 thông báo học phí; 1 thông báo đã có.' : 'Đã tạo 1 thông báo học phí; 0 thông báo đã có.' });
-    });
-    app.post('/api/monthly-fees/:id/checkout', (req, res) => {
-        const fee = state.fees.find(fee => fee._id === req.params.id); assert.ok(fee);
-        if (!state.feeOrders.has(fee._id)) state.feeOrders.set(fee._id, { _id: '0123456789abcdef01234583', kind: 'tuition', amount: fee.amount, status: 'pending', reference: 'GC0123456789ABCDEF0123', bank: 'Test Bank', accountNumber: '123456', qrUrl: 'https://vietqr.app/img?amount=100000' });
-        res.json(state.feeOrders.get(fee._id));
-    });
-    app.get('/api/monthly-fees/:id/checkout', (req, res) => res.json(state.feeOrders.get(req.params.id)));
-    app.get('/api/monthly-fees/:id', (req, res) => res.json(effectiveFee(state.fees.find(fee => fee._id === req.params.id))));
-    app.get('/api/classes', (req, res) => state.failClasses ? res.status(503).json({ message: 'Không thể tải lớp học thử nghiệm.' }) : res.json(listReply(req,
-        [onlineClass, { ...onlineClass, _id: 'full', name: 'Lớp đã đầy', maxStudents: 1, students: ['occupied'] }, { ...onlineClass, _id: 'offline', name: 'Lớp offline', mode: 'offline', course: courses[1] }, { ...onlineClass, _id: 'no-teacher', name: 'Chưa có giảng viên', teacher: null }]
-            .filter(item => searchMatches(req.query.search, [item.name, item.course?.title, item.teacher?.name])), 'classes')));
+    accounts[0].learning = { courses: courses.map((course, index) => ({ _id: course._id, title: course.title,
+        registrations: [{ _id: enrollmentIds[index], enrollmentType: 'online_self_paced', status: index ? 'pending' : 'confirmed', activated: !index }] })) };
     const materials = [
         { _id: 'material-1', title: 'Hợp âm cơ bản', description: 'Vòng hòa thanh C Am F G', originalName: 'chords.[v1].pdf', fileType: 'pdf', category: 'tai_lieu_ly_thuyet', course: courses[0], uploadedBy: accounts[1], tags: ['guitar'], fileSize: 1024 },
         { _id: 'material-2', title: 'Sheet nhạc Đệm hát', description: 'Bản nhạc luyện tập', originalName: 'dem-hat.png', fileType: 'image', category: 'sheet_nhac', course: courses[0], uploadedBy: accounts[1], fileSize: 2048 },
@@ -328,7 +274,7 @@ async function main() {
             && searchMatches(req.query.search, [item.title, item.description, item.originalName, item.course?.title, item.uploadedBy?.name, ...(item.tags || [])])), 'materials')));
     const materialAuth = (req, res, next) => {
         assert.match(req.headers.authorization || '', /^Bearer test-/);
-        if (state.previewDenied) return res.status(403).json({ code: 'TUITION_OVERDUE', message: 'Học phí đã quá hạn. Vui lòng thanh toán để tiếp tục học.' });
+        if (state.previewDenied) return res.status(403).json({ code: 'PAYMENT_REQUIRED', message: 'Bạn chưa có quyền truy cập tài liệu này.' });
         next();
     };
     app.get('/api/materials/course/:id', materialAuth, (req, res) => res.json({ materials: materials.filter(material => material.course._id === req.params.id) }));
@@ -343,10 +289,6 @@ async function main() {
     };
     app.get('/api/materials/:id/preview', materialAuth, materialData);
     app.get('/api/materials/:id/download', materialAuth, materialData);
-    app.get('/api/online/conversations', (req, res) => res.json([advising]));
-    app.get('/api/online/conversations/:id', (req, res) => res.json(advising));
-    app.post('/api/online/conversations/:id/messages', (req, res) => { advising.status = 'advising'; advising.messages.push({ _id: 'reply', role: req.headers.authorization?.includes('admin') ? 'admin' : 'student', text: req.body.text, sentAt: new Date().toISOString() }); res.json(advising); });
-    app.post('/api/online/conversations/:id/assign', (req, res) => { assert.equal(req.body.classId, onlineClass._id); advising.status = 'assigned'; advising.enrollment.classId = onlineClass._id; onlineClass.students.push(accounts[0]._id); res.json({ message: 'Đã xếp lớp online.' }); });
     app.get('/api/learning-paths/course/:id', (req, res) => res.json({ learningPaths: [] }));
     app.get('/api/coupons', (req, res) => res.json(state.coupons));
     app.post('/api/coupons', (req, res) => { const item = { ...req.body, _id: String(Date.now()), usedCount: 0 }; state.coupons.push(item); res.status(201).json(item); });
@@ -374,10 +316,9 @@ async function main() {
         res.json(payment());
     });
     app.get('/api/cart/orders/:id', (req, res) => res.json(payment()));
-    app.get('/api/online/enrollments', (req, res) => res.json([...courses.map((course, index) => ({ _id: enrollmentIds[index], course,
-        enrollmentType: 'online_self_paced', status: state.paid ? 'confirmed' : 'pending', activatedAt: state.paid ? new Date().toISOString() : null, checkout: payment() })),
-        ...(state.liveMonthly ? [{ _id: liveEnrollmentId, course: courses[0], classId: onlineClass, enrollmentType: 'online_group', status: 'confirmed', activatedAt: new Date().toISOString(), tuitionBlocked: feeStats(state.fees).overdueCount > 0 }] : [])]));
-    app.get('/api/online/enrollments/:id/content', (req, res) => res.json({ title: courses[0].title, lessons, class: null }));
+    app.get('/api/online/enrollments', (req, res) => res.json(courses.map((course, index) => ({ _id: enrollmentIds[index], course,
+        enrollmentType: 'online_self_paced', status: state.paid ? 'confirmed' : 'pending', activatedAt: state.paid ? new Date().toISOString() : null, checkout: payment() }))));
+    app.get('/api/online/enrollments/:id/content', (req, res) => res.json({ title: courses[0].title, lessons }));
     const lectureChapters = ['0123456789abcdef01234591', '0123456789abcdef01234592'];
     state.lectureOutlines = new Map(courses.map((course, index) => [course._id, { _id: course._id, title: course.title, totalLessons: 2,
         chapters: [{ _id: lectureChapters[index], title: index ? 'Kỹ thuật fingerstyle' : 'Chương 1: Làm quen guitar', lessons: lessons.map((lesson, lessonIndex) => ({ ...lesson,
@@ -503,17 +444,6 @@ async function main() {
     app.get('/api/tabs/orders/:id', (req, res) => res.json(tabOrders.find(order => order._id === req.params.id)));
     app.post('/api/tabs/orders/:id/resend', (req, res) => state.resendUnavailable ? res.status(503).json({ message: 'Gửi email thử nghiệm đang tạm lỗi.' }) : res.json({ message: 'Đã tiếp nhận yêu cầu gửi lại tài liệu.' }));
     app.get('/api/online/admin/orders', (req, res) => res.json(state.order ? [{ ...payment(), student: user, emailAttempts: 0 }] : []));
-    app.get('/api/classes/teaching', (req, res) => {
-        if (state.teachingUnavailable) return res.status(503).json({ message: 'Không thể tải lớp đang dạy thử nghiệm.' });
-        res.json({ classes: state.teachingEmpty ? [] : [
-            { ...onlineClass, _id: '0123456789abcdef01234801', name: 'Lớp Guitar tại trung tâm', mode: 'offline', status: 'active',
-                schedule: [{ day: 'Monday', time: '19:00', room: 'Phòng A1' }, { day: 'Wednesday', time: '18:30', room: 'Phòng B2' }, { day: 'Friday', time: '17:00' }],
-                students: [{ _id: user.id, name: 'Nguyễn Minh An', email: 'minhan@example.test', phoneNumber: '0901234567' }, { _id: emptyBuyer.id, name: 'Trần Bình', email: '', phoneNumber: '' }] },
-            { ...onlineClass, meetingUrl: 'https://meet.example.test/teacher-room', students: [], schedule: [{ day: 'Tuesday', time: '18:00' }] },
-            { ...onlineClass, _id: '0123456789abcdef01234802', name: 'Lớp chờ xếp lịch', mode: 'offline', students: [], schedule: [] },
-        ] });
-    });
-    app.get('/api/assignments/class/:id', (req, res) => res.json({ assignments: [] }));
     const threads = [], listeners = new Set(); let nextChatId = 100;
     const chatId = () => (++nextChatId).toString(16).padStart(24, '0');
     const actor = req => req.headers.authorization?.includes('admin') ? 'admin' : req.headers.authorization?.includes('teacher') ? 'teacher' : req.headers.authorization ? 'student' : req.headers['x-chat-token'];
@@ -661,7 +591,7 @@ async function main() {
             assert.deepEqual(exceptions, []); await send('Browser.close'); closed = true; return;
         }
         if (process.argv.includes('--commerce-hardening')) {
-            await view('/'); await require('./scenarios/commerce-hardening.cjs')({ evaluate, view, wait, click, fill, pass, send, state, courses, user, tabOrders, enrollmentIds, advising });
+            await view('/'); await require('./scenarios/commerce-hardening.cjs')({ evaluate, view, wait, click, fill, pass, send, state, courses, user, tabOrders });
             assert.deepEqual(exceptions, []); await send('Browser.close'); closed = true; return;
         }
         if (process.argv.includes('--login-tab-images')) {
@@ -680,7 +610,6 @@ async function main() {
             await view('/'); await require('./scenarios/customer-roles.cjs')({ send, evaluate, view, wait, pass, state, user, courses, enrollmentIds });
             assert.deepEqual(exceptions, []); await send('Browser.close'); closed = true; return;
         }
-        const teacherClassesScenario = () => require('./scenarios/teacher-classes.cjs')({ send, evaluate, view, wait, click, fill, closeTopModal, screenshot, pass, state });
         const tabCartScenario = () => require('./scenarios/tab-cart.cjs')({ send, evaluate, view, wait, click, fill, closeTopModal, screenshot, pass, state, courses, tabProducts, tabOrders, user });
         const tabPrivacyScenario = () => require('./scenarios/tab-privacy.cjs')({ evaluate, view, wait, click, fill, pass, tabOrders, user });
         const cartSelectionScenario = () => require('./scenarios/cart-selection.cjs')({ send, evaluate, view, wait, click, fill, screenshot, pass, state, courses, tabProducts, tabOrders });
@@ -707,10 +636,6 @@ async function main() {
         }
         if (process.argv.includes('--tab-cart')) {
             await view('/'); await tabCartScenario(); assert.deepEqual(exceptions, []);
-            await send('Browser.close'); closed = true; return;
-        }
-        if (process.argv.includes('--teacher-classes')) {
-            await view('/'); await teacherClassesScenario(); assert.deepEqual(exceptions, []);
             await send('Browser.close'); closed = true; return;
         }
         await view('/'); await wait('document.body.textContent.includes("Chơi guitar.")'); await screenshot('home-desktop');
@@ -822,39 +747,16 @@ async function main() {
         assert.equal(await evaluate('document.querySelectorAll("meta[name=description]").length'), 1);
         for (let i = 0; i < 2; i++) {
             await click('Thêm vào giỏ hàng');
-            await wait('!!document.querySelector(".fixed.inset-0.z-50 select")');
-            await wait('document.activeElement?.getAttribute("role") === "dialog"');
-            assert.equal(await evaluate('document.querySelector("[data-modal-layer]").parentElement === document.body'), true);
-            assert.equal(await evaluate('(() => { const r = document.querySelector("[role=dialog]").getBoundingClientRect(); return r.left >= 8 && r.top >= 8 && r.bottom <= innerHeight - 8 && r.right <= innerWidth - 8; })()'), true);
-            assert.equal(await evaluate('document.body.style.overflow'), 'hidden');
-            if (i === 0) {
-                await screenshot('course-dialog-desktop');
-                await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
-                await wait('!document.querySelector("[role=dialog]")');
-                assert.equal(await evaluate('document.activeElement.textContent.trim()'), 'Thêm vào giỏ hàng');
-                assert.equal(await evaluate('document.body.style.overflow'), '');
-                await click('Thêm vào giỏ hàng'); await wait('!!document.querySelector("[role=dialog]")');
-            }
-            assert.equal(await evaluate('document.querySelector(".fixed.inset-0.z-50 select").value'), '');
-            assert.equal(await evaluate('[...document.querySelectorAll(".fixed.inset-0.z-50 button")].find(b => b.textContent.includes("Xác nhận thêm vào giỏ")).disabled'), true);
-            assert.equal(await evaluate('JSON.parse(window.__cartFixture.getItem("guitar-center-cart") || "[]").length'), i);
-            if (i === 0) {
-                await evaluate('(() => { const select = document.querySelector(".fixed.inset-0.z-50 select"); select.value = "group"; select.dispatchEvent(new Event("change", { bubbles: true })); })()');
-                await wait('!![...document.querySelectorAll(".fixed.inset-0.z-50 a")].find(a => a.textContent.includes("Đến trang đăng ký"))');
-                assert.equal(await evaluate('JSON.parse(window.__cartFixture.getItem("guitar-center-cart") || "[]").length'), 0);
-            }
-            await evaluate('(() => { const select = document.querySelector(".fixed.inset-0.z-50 select"); select.value = "self_paced"; select.dispatchEvent(new Event("change", { bubbles: true })); })()');
-            await click('Xác nhận thêm vào giỏ');
-            await wait('!document.querySelector(".fixed.inset-0.z-50 select")');
+            await wait('JSON.parse(window.__cartFixture.getItem("guitar-center-cart") || "[]").length === ' + (i + 1));
         }
         assert.equal(await evaluate('JSON.parse(window.__cartFixture.getItem("guitar-center-cart")).every(item => item.format === "self_paced")'), true);
         assert.equal(await evaluate('JSON.parse(window.__cartFixture.getItem("guitar-center-cart")).length'), 2); pass('course list metadata and persistent cart');
         await evaluate('(() => { const items = JSON.parse(window.__cartFixture.getItem("guitar-center-cart")); delete items[1].format; window.__cartFixture.setItem("guitar-center-cart", JSON.stringify(items)); })()');
-        await view('/cart'); await wait(`!!document.querySelector('select[aria-label^="Hình thức học"]:not(:disabled)')`);
+        await view('/cart'); await wait(`[...document.querySelectorAll('button')].some(button => button.textContent.trim() === 'Chuyển sang khóa tự học' && !button.disabled)`);
         assert.equal(await evaluate('[...document.querySelectorAll("button")].find(b => b.textContent.includes("Đăng nhập để thanh toán")).disabled'), true);
-        await evaluate(`(() => { const select = document.querySelector('select[aria-label^="Hình thức học"]'); select.value = "self_paced"; select.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+        await click('Chuyển sang khóa tự học');
         await wait('!![...document.querySelectorAll("button")].find(item => item.textContent.includes("Đăng nhập để thanh toán") && !item.disabled)');
-        pass('legacy cart requires an explicit study format before checkout');
+        pass('an old cart item requires explicit conversion before checkout');
         await click('Đăng nhập để thanh toán'); await wait('document.title === "Đăng nhập | DAT music center"');
         await fill('input[type=email]', 'student@example.com'); await fill('input[type=password]', 'secret123'); await click('Đăng nhập'); await wait('location.pathname === "/cart"');
         await wait(`!!document.querySelector('input[aria-label="Mã giảm giá"]:not(:disabled)')`); await fill('input[aria-label="Mã giảm giá"]', 'TEST20'); await click('Áp dụng'); await wait('document.body.textContent.includes("Đã áp dụng mã TEST20")');
@@ -891,16 +793,15 @@ async function main() {
         state.delayBuyerOrders = true; const previousOrders = state.orderRequests.length; await click('Xóa bộ lọc');
         for (let attempt = 0; attempt < 100 && state.orderRequests.length === previousOrders; attempt++) await pause(20);
         await otherDocumentLogin('test-empty', user);
-        await wait('document.querySelector("header")?.textContent.includes("Học viên lớp chưa mua hàng") && document.querySelector("tbody")?.textContent.includes("Bạn chưa có đơn hàng nào")');
+        await wait('document.querySelector("header")?.textContent.includes("Học viên chưa mua hàng") && document.querySelector("tbody")?.textContent.includes("Bạn chưa có đơn hàng nào")');
         await pause(1400);
         assert.equal(await evaluate('document.querySelector("main").textContent.includes("GC12345678901234567890")'), false);
         assert.equal(await evaluate(`!!document.querySelector('aside a[href="/student/lectures"]')`), false);
-        assert.equal(await evaluate(`!!document.querySelector('aside a[href="/student/classes"]')`), true);
         assert.equal(await evaluate(`!!document.querySelector('main a[href="/activate"]')`), false);
         await screenshot('empty-buyer-order-history'); state.delayBuyerOrders = false;
         await otherDocumentLogin('test-student', emptyBuyer);
         await wait('document.querySelector("header")?.textContent.includes("Học viên") && !document.querySelector("header")?.textContent.includes("chưa mua hàng") && document.querySelector("tbody")?.textContent.includes("GC12345678901234567890")');
-        pass('switching accounts from another document verifies the real token owner, drops late private responses, clears order history and hides lectures for a class-only buyer; no activation controls appear in history');
+        pass('switching accounts from another document verifies the real token owner, drops late private responses, clears order history and hides lectures for a buyer without course purchases; no activation controls appear in history');
         await view('/profile'); await wait('!!document.querySelector("input[name=name]")'); await fill('input[name=name]', 'Học viên mới'); await click('Lưu thay đổi'); await wait('document.body.textContent.includes("Lưu thông tin thành công")');
         assert.equal(await evaluate('JSON.parse(localStorage.getItem("user")).name'), 'Học viên mới'); pass('editable profile and session refresh');
         await view('/student/orders'); await wait('document.body.textContent.includes("Trang 1/2")'); await click('Sau'); await wait('document.body.textContent.includes("Trang 2/2")');
@@ -910,19 +811,17 @@ async function main() {
         assert.equal(state.orderQuery.status, 'pending'); pass('order history pagination and filters');
         await view('/courses/guitar-co-ban'); await wait('document.title === "Guitar Cơ Bản | DAT music center"');
         assert.equal(await evaluate('document.querySelector("link[rel=canonical]").getAttribute("href")'), 'https://dat-music-center.vercel.app/courses/guitar-co-ban'); pass('course slug and dynamic canonical metadata');
-        await view('/courses/guitar-co-ban?format=group'); await wait('!!document.querySelector("[role=dialog]")');
-        assert.equal(await evaluate('!!document.querySelector("[role=dialog] textarea[required]")'), true);
-        await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
-        await wait('!document.querySelector("[role=dialog]")'); pass('chosen study format is preserved on the course registration page');
+        await view('/courses/guitar-co-ban?format=group'); await wait('document.title === "Guitar Cơ Bản | DAT music center"');
+        assert.equal(await evaluate('!!document.querySelector("[role=dialog]")'), false);
+        pass('an old format link opens the self-study course without a registration dialog');
         await evaluate('localStorage.setItem("token", "test-admin"); localStorage.setItem("user", JSON.stringify({id:"admin",name:"Admin",email:"admin@example.com",role:"admin"}))');
         await view('/dashboard'); await wait('document.querySelector("[data-stat=students]")?.textContent === "18"');
         assert.equal(await evaluate('document.querySelector("[data-stat=teachers]").textContent'), '4');
-        assert.equal(await evaluate('document.querySelector("[data-stat=classes]").textContent'), '8');
         assert.equal(await evaluate('document.querySelector("[data-stat=courses]").textContent'), '5');
         assert.equal(await evaluate('document.querySelector("[data-stat=revenue]").textContent'), '12.900.000đ');
-        await wait('document.querySelectorAll(".recharts-surface").length === 3');
+        await wait('document.querySelectorAll(".recharts-surface").length === 2');
         await screenshot('dashboard-admin-desktop');
-        await evaluate(`document.querySelector('div[aria-label="Biểu đồ số lượng học viên, giảng viên, lớp học và khóa học"]').scrollIntoView({ block: 'center' })`);
+        await evaluate(`document.querySelector('div[aria-label="Biểu đồ số lượng học viên, giảng viên và khóa học"]').scrollIntoView({ block: 'center' })`);
         await screenshot('dashboard-admin-counts'); await evaluate('window.scrollTo(0, 0)');
         await evaluate('document.querySelector("details summary").click()');
         assert.equal(await evaluate(`document.querySelector('table[aria-label="Số liệu doanh thu theo tháng"]').rows.length`), 13);
@@ -933,36 +832,41 @@ async function main() {
         await wait(`document.body.textContent.includes('Chưa có doanh thu trong năm ${dashboardYear - 2}.')`);
         state.dashboardEmpty = true; await click('Cập nhật số liệu'); await wait('document.querySelector("[data-stat=students]")?.textContent === "0"');
         assert.equal(await evaluate('document.querySelector("[data-stat=revenue]").textContent'), '0đ');
-        await wait('document.body.textContent.includes("Chưa có lớp học để thống kê.")');
         state.dashboardEmpty = false; state.failDashboard = true; await click('Cập nhật số liệu');
         await wait('document.querySelector("[role=alert]")?.textContent.includes("Không thể tải thống kê thử nghiệm.")');
         assert.equal(await evaluate('document.querySelectorAll("[data-stat]").length'), 0);
         state.failDashboard = false; await click('Thử lại thống kê'); await wait('document.querySelector("[data-stat=students]")?.textContent === "18"');
         const dashboardRequests = state.dashboardRequests.length;
         await evaluate('localStorage.setItem("token", "test-teacher"); localStorage.setItem("user", JSON.stringify({id:"teacher",name:"Giảng viên",role:"teacher"}))');
-        await view('/dashboard'); await wait('document.querySelector("main").textContent.includes("Lớp đang dạy")');
+        await view('/dashboard'); await wait('document.querySelector("main").textContent.includes("Kho tài liệu")');
         assert.equal(await evaluate('document.querySelectorAll("[data-stat]").length'), 0);
         assert.equal(state.dashboardRequests.length, dashboardRequests);
         await evaluate('localStorage.setItem("token", "test-admin"); localStorage.setItem("user", JSON.stringify({id:"admin",name:"Admin",email:"admin@example.com",role:"admin"}))');
         pass('admin dashboard renders live chart data, changes revenue years, handles zero/error/retry states and stays hidden from teachers');
-        await view('/admin/users'); await wait(`!!document.querySelector('section[aria-label="Danh sách Học viên"] article')`);
+        await view('/admin/users'); await wait(`document.querySelectorAll('section[aria-label^="Danh sách"] button[aria-expanded="false"]').length === 3`);
+        assert.equal(await evaluate(`[...document.querySelectorAll('section[aria-label^="Danh sách"]')].every((node, index, nodes) => !index || node.getBoundingClientRect().top > nodes[index - 1].getBoundingClientRect().top)`), true);
         for (const [label, name] of [['Học viên', 'Lan Học viên'], ['Giảng viên', 'Minh Giảng viên'], ['Khách', 'Khách mới']]) {
-            assert.equal(await evaluate(`document.querySelector('section[aria-label="Danh sách ${label}"]').textContent.includes(${JSON.stringify(name)})`), true);
+            const section = `document.querySelector('section[aria-label="Danh sách ${label}"]')`;
+            await evaluate(`${section}.querySelector('h2 button').click()`);
+            await wait(`${section}.querySelector('article')?.textContent.includes(${JSON.stringify(name)})`);
         }
-        assert.equal(await evaluate(`[...document.querySelectorAll('section[aria-label^="Danh sách"]')].every((node, index, nodes) => node.getBoundingClientRect().top === nodes[0].getBoundingClientRect().top)`), true);
         const studentSummary = await evaluate(`document.querySelector('section[aria-label="Danh sách Học viên"] [data-student-learning]').textContent`);
-        for (const text of ['Khóa học (2)', 'Guitar Cơ Bản', 'Guitar Nâng Cao', 'Tự học video', 'Đã kích hoạt', 'Chờ duyệt / thanh toán', 'Lớp 1–1 chờ duyệt', 'Lớp tham gia (1)', 'Lớp online buổi tối', 'Sắp bắt đầu']) assert.ok(studentSummary.includes(text), text);
+        for (const text of ['Khóa học (2)', 'Guitar Cơ Bản', 'Guitar Nâng Cao', 'Đã kích hoạt', 'Chờ thanh toán']) assert.ok(studentSummary.includes(text), text);
         assert.equal(await evaluate('document.querySelectorAll("[data-student-learning]").length'), 1);
         await screenshot('admin-users-desktop');
+        await evaluate(`document.querySelector('button[aria-controls="user-group-teachers"]').click()`);
+        await wait(`document.querySelector('#user-group-teachers').hidden && !document.querySelector('#user-group-teachers article')`);
         await fill('input[aria-label="Tìm kiếm người dùng"]', '0901234567');
         await wait(`document.querySelectorAll('section article').length === 1 && document.querySelector('section article').textContent.includes('Lan Học viên')`);
         await fill('input[aria-label="Tìm kiếm người dùng"]', 'minh@example.com');
         await wait(`document.querySelectorAll('section article').length === 1 && document.querySelector('section article').textContent.includes('Minh Giảng viên')`);
-        await fill('input[aria-label="Tìm kiếm người dùng"]', 'missing@example.com'); await wait('document.querySelectorAll("section article").length === 0');
-        await fill('input[aria-label="Tìm kiếm người dùng"]', ''); await wait('document.querySelectorAll("section article").length === 3');
+        await fill('input[aria-label="Tìm kiếm người dùng"]', 'missing@example.com'); await wait(`document.querySelector('main [role="status"]')?.textContent.trim() === '0 tài khoản phù hợp với tìm kiếm'`);
+        await fill('input[aria-label="Tìm kiếm người dùng"]', ''); await wait(`document.querySelector('main [role="status"]')?.textContent.trim() === '4 tài khoản'`);
+        await evaluate(`document.querySelector('button[aria-controls="user-group-guests"]').click()`);
+        await wait(`!!document.querySelector('button[aria-label="Sửa người dùng Khách mới"]')`);
         await evaluate(`document.querySelector('button[aria-label="Sửa người dùng Khách mới"]').click()`); await wait('!!document.querySelector("[role=dialog] input")');
         await fill('[role=dialog] input', 'Khách cập nhật'); await click('Lưu thay đổi'); await wait('!document.querySelector("[role=dialog]") && document.querySelector("main").textContent.includes("Khách cập nhật")');
-        pass('admin users show each students courses, formats, activation/pending states, joined classes and requested classes while preserving search and account editing');
+        pass('admin users show each students courses and activation/pending states while preserving search and account editing');
         await view('/admin/courses'); await wait('document.querySelectorAll("tbody tr").length === 2');
         await fill('input[aria-label="Tìm kiếm khóa học"]', 'nâng cao'); await wait('document.querySelector("tbody")?.textContent.includes("Guitar Nâng Cao") && !document.querySelector("tbody")?.textContent.includes("Guitar Cơ Bản")');
         await select('select[aria-label="Lọc theo danh mục"]', category._id); await wait('document.body.textContent.includes("Không tìm thấy khóa học phù hợp.")');
@@ -1008,107 +912,9 @@ async function main() {
         }
         await screenshot('chat-admin-desktop'); pass('admin inbox separates guests, enrolled students and teachers and replies in every group');
         assert.equal(await evaluate(`!!document.querySelector('aside nav a[href="/course-consultations"]')`), false);
-        await view(`/course-consultations?enrollment=${enrollmentIds[0]}`);
-        await wait(`location.pathname === '/consultations' && new URLSearchParams(location.search).get('view') === 'classes' && !!document.querySelector('input[placeholder="Nhập tin nhắn..."]')`);
-        await fill('input[placeholder="Nhập tin nhắn..."]', 'Admin tư vấn và xếp lớp tại mục Tin nhắn.'); await click('Gửi');
-        await wait('document.body.textContent.includes("Admin tư vấn và xếp lớp tại mục Tin nhắn.")');
-        await wait('!![...document.querySelectorAll("button")].find(item => item.textContent === "Gửi" && !item.disabled)');
-        const classOptions = await evaluate(`[...document.querySelector('select[aria-label="Xếp lớp online"]').options].map(option => option.textContent)`);
-        assert.equal(classOptions.length, 2); assert.ok(classOptions[1].includes('Lớp online buổi tối'));
-        await select('select[aria-label="Xếp lớp online"]', onlineClass._id); await click('Xác nhận xếp lớp');
-        await wait('document.body.textContent.includes("Đã xếp lớp.")'); assert.equal(advising.status, 'assigned');
-        await screenshot('admin-messages-advising');
-        await select('select[aria-label="Trạng thái tư vấn"]', 'new'); await wait('document.body.textContent.includes("Không tìm thấy yêu cầu phù hợp.")');
-        await select('select[aria-label="Trạng thái tư vấn"]', 'assigned'); await wait(`!!document.querySelector('button[aria-label^="Mở tư vấn"]')`);
-        pass('course advising and class assignment run inside Messages; old links preserve enrollment, and full/offline/unstaffed classes are excluded');
         await view('/admin/coupons'); await wait('document.body.textContent.includes("TEST20")'); await click('Thêm mã giảm giá');
         await fill('.fixed.inset-0.z-50 form input', 'NEWUSER'); await click('Lưu mã giảm giá'); await wait('document.body.textContent.includes("Lưu mã giảm giá thành công")');
         assert.equal(state.coupons.length, 2); pass('admin coupon creation');
-        state.liveMonthly = true; onlineClass.students.push(user.id);
-        await view('/admin/tuition'); await wait('document.body.textContent.includes("Quản lý học phí tháng")');
-        await click('Tạo thông báo học phí'); await wait('!!document.querySelector("[role=dialog]")');
-        await wait(`[...document.querySelector('select[aria-label="Lớp tạo học phí"]').options].some(option => option.value === ${JSON.stringify(onlineClass._id)})`);
-        await select('select[aria-label="Lớp tạo học phí"]', onlineClass._id);
-        await fill('input[aria-label="Số tiền học phí"]', '100000'); await fill('input[aria-label="Hạn nộp học phí"]', '2000-01-01');
-        await click('Tạo thông báo'); await wait('!document.querySelector("[role=dialog]") && document.body.textContent.includes("Đã tạo 1 thông báo học phí")');
-        assert.equal(state.fees.length, 1);
-        await wait(`document.querySelector('section[aria-label="Danh sách học phí"]')?.textContent.includes('Quá hạn')`);
-        await screenshot('admin-monthly-fees-desktop');
-        await click('Tạo thông báo học phí'); await wait('!!document.querySelector("[role=dialog]")'); await click('Tạo thông báo');
-        await wait('!document.querySelector("[role=dialog]") && document.body.textContent.includes("1 thông báo đã có")'); assert.equal(state.fees.length, 1);
-        await select('select[aria-label="Trạng thái học phí"]', 'paid'); await wait(`document.querySelector('section[aria-label="Danh sách học phí"]')?.textContent.includes('Không có học phí phù hợp.')`);
-        await evaluate(`localStorage.setItem('token', 'test-student'); localStorage.setItem('user', JSON.stringify(${JSON.stringify(user)}))`);
-        await view('/student/classes'); await wait('document.body.textContent.includes("Học phí quá hạn, quyền vào học đang tạm dừng.")');
-        assert.equal(await evaluate(`[...document.querySelectorAll('main a')].some(link => link.textContent.trim() === 'Vào phòng học')`), false);
-        await view('/student/tuition'); await wait('document.body.textContent.includes("Học phí hàng tháng") && !![...document.querySelectorAll("button")].find(button => button.textContent === "Thanh toán học phí QR")');
-        await click('Thanh toán học phí QR'); await wait('document.body.textContent.includes("Đang chờ xác nhận tự động")');
-        assert.equal(state.feeOrders.size, 1); assert.equal(state.fees[0].status, 'pending');
-        await screenshot('student-monthly-fee-qr');
-        await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
-        await screenshot('student-monthly-fee-qr-mobile');
-        assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
-        state.fees[0].status = 'paid'; state.fees[0].paidAt = new Date().toISOString(); state.feeOrders.get(state.fees[0]._id).status = 'paid';
-        await wait('document.querySelector("[role=dialog]")?.textContent.includes("Đã xác nhận thanh toán")');
-        assert.equal(await evaluate('document.querySelector("[role=dialog]").textContent.includes("không cần nhập mã khóa học")'), true);
-        await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await wait('!document.querySelector("[role=dialog]")');
-        await screenshot('student-monthly-fees-mobile');
-        await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
-        await view('/student/classes'); await wait(`[...document.querySelectorAll('main a')].some(link => link.textContent.trim() === 'Vào phòng học')`);
-        const groupMenus = {
-            self: ['/dashboard', '/student/lectures', '/student/materials', '/student/orders', '/consultations', '/profile'],
-            live: ['/dashboard', '/student/classes', '/student/materials', '/student/orders', '/student/assignments', '/student/tuition', '/consultations'],
-            both: ['/dashboard', '/student/classes', '/student/lectures', '/student/materials', '/student/orders', '/student/assignments', '/student/tuition', '/consultations', '/profile'],
-        };
-        for (const [group, expected] of Object.entries(groupMenus)) {
-            state.studentGroup = group; await view('/dashboard');
-            await wait(`document.querySelectorAll('aside nav a').length === ${expected.length}`);
-            assert.deepEqual(await evaluate(`[...document.querySelectorAll('aside nav a')].map(link => link.getAttribute('href'))`), expected);
-            assert.equal(await evaluate(`!!document.querySelector('main a[href="/student/online"]')`), false);
-            assert.equal(await evaluate(`!!document.querySelector('main a[href="/student/courses"]')`), false);
-            await screenshot(`student-menu-${group}-desktop`);
-            await evaluate(`document.querySelector('button[aria-label="Mở menu tài khoản"]').click()`);
-            await wait(`!!document.querySelector('nav[aria-label="Liên kết tài khoản"]')`);
-            const account = await evaluate(`[...document.querySelectorAll('nav[aria-label="Liên kết tài khoản"] a')].map(link => link.getAttribute('href'))`);
-            assert.deepEqual(account, expected.includes('/profile') ? expected : [...expected, '/profile']);
-            if (group === 'self') {
-                for (const denied of ['/student/classes', '/student/assignments', '/student/tuition']) { await view(denied); await wait('location.pathname === "/dashboard"'); }
-            } else if (group === 'live') {
-                await view('/student/lectures'); await wait('location.pathname === "/dashboard"');
-            }
-        }
-        state.studentGroup = 'live'; await view('/student/courses'); await wait('location.pathname === "/student/classes" && document.body.textContent.includes("18:00")');
-        await screenshot('student-live-schedule-desktop'); await click('Danh sách lớp'); await wait('document.querySelector("main").textContent.includes("Chiều thứ Bảy")');
-        assert.equal(await evaluate(`document.querySelector('section[aria-label="Đăng ký đang chờ xếp lớp"] a').getAttribute('href')`), '/consultations');
-        await fill('input[aria-label="Tìm lớp học của tôi"]', 'minh giang vien'); await wait('document.querySelector("main").textContent.includes("Lớp online buổi tối")');
-        await fill('input[aria-label="Tìm lớp học của tôi"]', 'no matching class'); await wait('document.querySelector("main").textContent.includes("Không tìm thấy lớp phù hợp.")');
-        state.failMyClasses = true; await view('/student/classes'); await wait('document.querySelector("[role=alert]")?.textContent.includes("Không thể tải lịch học thử nghiệm.")');
-        state.failMyClasses = false; await click('Tải lại lịch học'); await wait('document.querySelector("main").textContent.includes("18:00")');
-        await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
-        assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true); await screenshot('student-live-schedule-mobile');
-        await click('Danh sách lớp'); assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true); await screenshot('student-live-classes-mobile');
-        await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
-        await view('/student/online'); await wait('location.pathname === "/activate"');
-        await view(`/student/online?enrollment=${enrollmentIds[0]}`); await wait(`location.pathname === '/student/orders' && location.search.includes('${enrollmentIds[0]}')`);
-        state.studentGroup = null;
-        pass('self-study/live/mixed menus and account links match their groups; excluded routes redirect, old online page is removed and weekly classes show schedules/rooms/pending requests on mobile');
-        await evaluate('localStorage.setItem("token", "test-admin"); localStorage.setItem("user", JSON.stringify({id:"admin",name:"Admin",role:"admin"}))');
-        await view('/admin/tuition'); await wait(`document.querySelector('section[aria-label="Danh sách học phí"]')?.textContent.includes('Đã nộp')`);
-        assert.equal(await evaluate(`document.querySelector('section[aria-label="Thống kê học phí theo lớp"] tbody').rows[0].cells[3].textContent`), '1');
-        pass('monthly tuition UI creates notices without duplicates, locks overdue live learning, confirms QR by polling, restores access and updates class payment statistics');
-        await view('/admin/classes'); await wait('document.querySelectorAll("tbody tr").length === 4');
-        await fill('input[aria-label="Tìm kiếm lớp học"]', '  LOP ONLINE BUOI TOI  ');
-        await wait('document.querySelector("tbody")?.textContent.includes("Lớp online buổi tối") && document.querySelectorAll("tbody tr").length === 1');
-        await fill('input[aria-label="Tìm kiếm lớp học"]', 'Guitar Nâng Cao'); await wait('document.querySelector("tbody")?.textContent.includes("Lớp offline") && document.querySelectorAll("tbody tr").length === 1');
-        await fill('input[aria-label="Tìm kiếm lớp học"]', 'minh giang vien'); await wait('document.querySelectorAll("tbody tr").length === 3');
-        await screenshot('admin-classes-search');
-        await fill('input[aria-label="Tìm kiếm lớp học"]', '.*'); await wait('document.body.textContent.includes("Không tìm thấy lớp học phù hợp.")');
-        await click('Tạo lớp'); await wait('!!document.querySelector("[role=dialog]")');
-        await wait(`[...document.querySelectorAll('[role=dialog] option')].some(option => option.textContent === 'Guitar Nâng Cao')`);
-        await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await wait('!document.querySelector("[role=dialog]")');
-        state.failClasses = true; await view('/admin/classes'); await wait('document.querySelector("[role=alert]")?.textContent.includes("Không thể tải lớp học thử nghiệm.")');
-        state.failClasses = false; await click('Tải lại lớp học'); await wait('document.querySelectorAll("tbody tr").length === 4');
-        await fill('input[aria-label="Tìm kiếm lớp học"]', '   '); await wait('document.querySelectorAll("tbody tr").length === 4'); await click('Xóa tìm kiếm');
-        pass('class search matches unaccented names, courses and teachers, keeps creation options, and recovers from loading errors');
         await view('/admin/materials'); await wait('document.querySelectorAll("tbody tr").length === 3');
         for (const query of ['hop am', '.[v1]', 'VÒNG HÒA THANH']) {
             await fill('input[aria-label="Tìm kiếm tài liệu"]', query); await wait('document.querySelectorAll("tbody tr").length === 1 && document.querySelector("tbody")?.textContent.includes("Hợp âm cơ bản")');
@@ -1171,17 +977,16 @@ async function main() {
         await closeTopModal(); await wait('!document.querySelector("[role=dialog]")'); state.previewKind = null;
         await preview('Hợp âm cơ bản'); await wait('!!document.querySelector("[data-material-reader] iframe")');
         state.previewDenied = true; await evaluate('window.dispatchEvent(new Event("focus"))');
-        await wait('document.querySelector("[data-material-reader] [role=alert]")?.textContent.includes("Học phí đã quá hạn")');
+        await wait('document.querySelector("[data-material-reader] [role=alert]")?.textContent.includes("chưa có quyền truy cập tài liệu")');
         assert.equal(await evaluate('!!document.querySelector("[data-material-reader] iframe")'), false);
         assert.equal(await evaluate('document.querySelector("[data-material-reader] button[title=\\\"Tải xuống\\\"]").disabled'), true);
-        assert.equal(await evaluate('document.querySelector("[data-material-reader] a").getAttribute("href")'), '/student/tuition');
         await closeTopModal(); await wait('!document.querySelector("[role=dialog]")'); state.previewDenied = false;
         await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
         await preview('Hợp âm cơ bản'); await wait('!!document.querySelector("[data-material-reader] iframe")');
         assert.equal(await evaluate('(() => { const rect = document.querySelector("[role=dialog]").getBoundingClientRect(); return rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight; })()'), true);
         assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
         await pause(1000); await screenshot('material-pdf-mobile'); await closeTopModal(); await wait('!document.querySelector("[role=dialog]")');
-        pass('materials render PDF/images/audio, download original bytes, show codec fallbacks, revoke overdue access and fit mobile');
+        pass('materials render PDF/images/audio, download original bytes, show codec fallbacks, revoke access and fit mobile');
         await view(`/student/lectures?course=${courses[0]._id}`); await wait('document.querySelector("main video")?.readyState >= 2');
         assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
         await screenshot('student-lectures-mobile');
@@ -1194,27 +999,21 @@ async function main() {
         pass('admin lecture folders and student video learning fit mobile screens');
         await evaluate('localStorage.setItem("token", "test-admin"); localStorage.setItem("user", JSON.stringify({id:"admin",name:"Admin",role:"admin"}))');
         await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
-        for (const route of ['/admin/classes', '/admin/materials']) {
-            await view(route); await wait('!!document.querySelector("tbody")');
-            const selector = route.includes('classes') ? 'input[aria-label="Tìm kiếm lớp học"]' : 'input[aria-label="Tìm kiếm tài liệu"]';
-            assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
-            assert.equal(await evaluate(`(() => { const rect = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return rect.left >= 0 && rect.right <= innerWidth; })()`), true);
-            await screenshot(route.includes('classes') ? 'admin-classes-search-mobile' : 'admin-materials-search-mobile');
-        }
-        pass('class and material search controls fit mobile screens');
-        await view('/admin/users'); await wait('document.querySelectorAll("section article").length === 3');
+        await view('/admin/materials'); await wait('!!document.querySelector("tbody")');
+        assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
+        await screenshot('admin-materials-search-mobile');
+        await view('/admin/users'); await wait(`!!document.querySelector('button[aria-controls="user-group-students"]')`);
         assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
         assert.equal(await evaluate(`[...document.querySelectorAll('section[aria-label^="Danh sách"]')].every((node, index, nodes) => !index || node.getBoundingClientRect().top > nodes[index - 1].getBoundingClientRect().top)`), true);
         await screenshot('admin-users-mobile');
+        await evaluate(`document.querySelector('button[aria-controls="user-group-students"]').click()`);
+        await wait('!!document.querySelector("[data-student-learning]")');
         await evaluate('document.querySelector("[data-student-learning]").scrollIntoView({block:"center"})');
         assert.equal(await evaluate('(() => { const rect = document.querySelector("[data-student-learning]").getBoundingClientRect(); return rect.left >= 0 && rect.right <= innerWidth; })()'), true);
         await screenshot('admin-user-learning-mobile');
         await view('/admin/courses'); await wait('document.querySelectorAll("tbody tr").length === 2');
         assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
         await screenshot('admin-courses-mobile');
-        await view(`/consultations?view=classes&enrollment=${enrollmentIds[0]}`); await wait('!!document.querySelector("input[placeholder]") && document.body.textContent.includes("Đã xếp lớp.")');
-        assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
-        await screenshot('admin-advising-mobile'); pass('user columns stack on mobile and course/advising management stay within the viewport');
         await view('/consultations'); await wait(`!!document.querySelector('button[aria-label="Nhóm Khách"]')`);
         await wait(`[...document.querySelectorAll('aside button')].some(item => item.textContent.includes('Khách thử nghiệm'))`);
         await evaluate(`[...document.querySelectorAll('aside button')].find(item => item.textContent.includes('Khách thử nghiệm')).click()`);
@@ -1225,7 +1024,7 @@ async function main() {
         await evaluate(`document.querySelector('button[aria-label="Quay lại hộp thư"]').click()`);
         await wait(`document.querySelector('button[aria-label="Nhóm Khách"]').getBoundingClientRect().width > 0`); pass('mobile inbox opens conversations and returns to its three groups without horizontal overflow');
         await view('/dashboard'); await wait(`!!document.querySelector('button[aria-label="Mở menu tài khoản"]')`);
-        await wait('document.querySelector("[data-stat=students]")?.textContent === "18" && document.querySelectorAll(".recharts-surface").length === 3');
+        await wait('document.querySelector("[data-stat=students]")?.textContent === "18" && document.querySelectorAll(".recharts-surface").length === 2');
         assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
         await screenshot('dashboard-admin-mobile');
         await evaluate(`document.querySelector('div[aria-label="Biểu đồ doanh thu 12 tháng năm ${dashboardYear}"]').scrollIntoView({ block: 'center' })`);
@@ -1238,11 +1037,9 @@ async function main() {
         await evaluate('window.__cartFixture.removeItem("guitar-center-cart")');
         await view('/courses'); await wait('document.body.textContent.includes("Guitar Cơ Bản")');
         assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true); pass('mobile course layout');
-        await screenshot('courses-mobile'); await click('Thêm vào giỏ hàng'); await wait('!!document.querySelector("[role=dialog]")'); await pause(200);
-        assert.equal(await evaluate('(() => { const r = document.querySelector("[role=dialog]").getBoundingClientRect(); return r.left >= 8 && r.top >= 8 && r.bottom <= innerHeight - 8 && r.right <= innerWidth - 8; })()'), true);
+        await screenshot('courses-mobile');
         await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
         assert.equal(await evaluate('document.querySelector("[role=dialog]").contains(document.activeElement)'), true);
-        await screenshot('course-dialog-mobile'); pass('mobile dialog fits the viewport and keeps keyboard focus');
         await closeTopModal();
         // Exercise guest sheet checkout in the redesigned public flow.
         await evaluate('localStorage.removeItem("token"); localStorage.removeItem("user"); localStorage.removeItem("chat-guest")');
@@ -1280,7 +1077,7 @@ async function main() {
         await setCourseImage(); await screenshot('admin-course-image-upload');
         await click('Tạo'); await wait('!document.querySelector("[role=dialog]") && document.body.textContent.includes("Thêm khóa học thành công.")');
         assert.ok(state.createdCourse?.image); assert.equal(state.courseUploads.length, 1);
-        assert.deepEqual(state.createdCourse.onlineFormats, ['self_paced', 'one_to_one', 'group']);
+        assert.deepEqual(state.createdCourse.onlineFormats, ['self_paced']);
         await clickLabel('Sửa khóa học Khóa kiểm tra ảnh'); await click('Lưu');
         await wait('!document.querySelector("[role=dialog]")'); assert.equal(state.courseUploads.length, 1, 'editing text must keep the existing cover');
         const previousImage = state.createdCourse.image;
@@ -1492,8 +1289,6 @@ async function main() {
         await fill('input[name=currentPassword]', 'old123'); await fill('input[name=newPassword]', 'new123'); await click('Đổi mật khẩu');
         await wait('location.pathname === "/login" && localStorage.getItem("token") === null');
         pass('a cancelled QR has no renewal or paid files, retains its reference/amount, and changing password signs out the old session');
-
-        await teacherClassesScenario();
         await tabCartScenario();
         await cartSelectionScenario();
         await courseInstructorScenario();
@@ -1501,12 +1296,12 @@ async function main() {
 
         // Every page, at all six requested viewport widths. Tables scroll inside
         // their regions; the page itself must never overflow horizontally.
-        state.studentGroup = 'both'; state.hasEnrollment = true; state.paid = true;
+        state.hasEnrollment = true; state.paid = true;
         const groups = [
             { role: null, routes: ['/', '/about', '/courses', '/courses/guitar-co-ban', '/tabs', '/contact', '/contact/request', '/activate', '/cart', '/login', '/register', '/forgot-password', '/verify-email', '/reset-password', '/tabs/orders/0123456789abcdef01234602'] },
-            { role: 'admin', routes: ['/dashboard', '/admin/about', '/admin/users', '/admin/courses', '/admin/courses?view=categories', '/admin/lectures', '/admin/lectures?course=' + courses[0]._id, '/admin/coupons', '/admin/tabs', '/admin/classes', '/admin/enrollments', '/admin/tuition', '/admin/materials', '/consultations', '/consultations?view=classes', '/admin/contacts', '/profile'] },
-            { role: 'student', routes: ['/dashboard', '/student/classes', '/student/assignments', '/student/materials', '/student/lectures', '/student/lectures?course=' + courses[0]._id, '/student/orders', '/student/tuition', '/consultations', '/profile'] },
-            { role: 'teacher', routes: ['/dashboard', '/teacher/classes', '/teacher/assignments', '/teacher/materials', '/consultations', '/profile'] },
+            { role: 'admin', routes: ['/dashboard', '/admin/about', '/admin/users', '/admin/courses', '/admin/courses?view=categories', '/admin/lectures', '/admin/lectures?course=' + courses[0]._id, '/admin/coupons', '/admin/tabs', '/admin/enrollments', '/admin/materials', '/consultations', '/admin/contacts', '/profile'] },
+            { role: 'student', routes: ['/dashboard', '/student/lectures', '/student/materials', '/student/lectures', '/student/lectures?course=' + courses[0]._id, '/student/orders', '/consultations', '/profile'] },
+            { role: 'teacher', routes: ['/dashboard', '/teacher/materials', '/teacher/materials', '/consultations', '/profile'] },
         ];
         const responsiveResults = [];
         for (const width of [1440, 1280, 1024, 768, 390, 320]) {
@@ -1526,7 +1321,7 @@ async function main() {
                     }
                     assert.equal(dimensions.path, route.split('?')[0], `Unexpected redirect: ${route}`);
                     responsiveResults.push({ role: group.role || 'public', route, viewport: width, ...dimensions });
-                    if ([1440, 390, 320].includes(width) && ['/', '/login', '/courses', '/admin/users', '/dashboard', '/student/classes', '/teacher/classes', '/tabs', '/profile'].includes(route)) {
+                    if ([1440, 390, 320].includes(width) && ['/', '/login', '/courses', '/admin/users', '/dashboard', '/student/lectures', '/teacher/materials', '/tabs', '/profile'].includes(route)) {
                         await screenshot(`redesign-${group.role || 'public'}-${route === '/' ? 'home' : route.slice(1).replaceAll('/', '-')}-${width}`);
                     }
                 }

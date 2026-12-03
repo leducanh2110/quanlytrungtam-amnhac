@@ -57,7 +57,7 @@ export default function ManageCourses() {
 
   const load = () => { setError(''); setRevision(value => value + 1); };
   const fetchCourses = useCallback(async config => {
-    const response = await courseService.getAll({ page, limit: 20, ...(query ? { search: query } : {}), ...(category ? { category } : {}) }, config);
+    const response = await courseService.getAllForAdmin({ page, limit: 20, ...(query ? { search: query } : {}), ...(category ? { category } : {}) }, config);
     const lastPage = Math.max(1, response.data.totalPages ?? 1);
     if (!config.signal.aborted && page > lastPage) setPage(current => current === page ? lastPage : current);
     return response;
@@ -75,8 +75,8 @@ export default function ManageCourses() {
     return () => clearTimeout(timer);
   }, [search]);
 
-  const openCreate = () => { setTeacherRequest(value => value + 1); setEditing(null); setImageSelection(null); setImageError(''); setFormError(''); setSuccess(''); reset({ title: '', description: '', price: 0, duration: '', teacherId: '', category: '', onlineFormats: ['self_paced', 'one_to_one', 'group'] }); setModalOpen(true); };
-  const openEdit = (c) => { setTeacherRequest(value => value + 1); setEditing(c); setImageSelection(null); setImageError(''); setFormError(''); setSuccess(''); reset({ title: c.title, description: c.description, price: c.price, duration: c.duration, teacherId: c.teacherId || '', category: c.category?._id || c.category || '', onlineFormats: c.onlineFormats || ['self_paced', 'one_to_one', 'group'] }); setModalOpen(true); };
+  const openCreate = () => { setTeacherRequest(value => value + 1); setEditing(null); setImageSelection(null); setImageError(''); setFormError(''); setSuccess(''); reset({ title: '', description: '', price: 0, duration: '', teacherId: '', category: '', published: true }); setModalOpen(true); };
+  const openEdit = (c) => { setTeacherRequest(value => value + 1); setEditing(c); setImageSelection(null); setImageError(''); setFormError(''); setSuccess(''); reset({ title: c.title, description: c.description, price: c.price, duration: c.duration, teacherId: c.teacherId || '', category: c.category?._id || c.category || '', published: (c.onlineFormats || ['self_paced']).includes('self_paced') }); setModalOpen(true); };
 
   const onSubmit = async (data) => {
     if (teacherResult.loading || teacherResult.error) return;
@@ -84,7 +84,8 @@ export default function ManageCourses() {
     if (!imageSelection && !editing?.image) { setImageError('Vui lòng thêm ảnh đại diện cho khóa học.'); return; }
     setSaving(true); setFormError(''); setSuccess('');
     try {
-      const payload = { ...data, category: data.category || null };
+      const { published, ...fields } = data;
+      const payload = { ...fields, category: data.category || null, onlineFormats: published ? ['self_paced'] : [] };
       if (editing) { await courseService.update(editing._id, payload, imageSelection?.file); }
       else { await courseService.create(payload, imageSelection.file); }
       setModalOpen(false); setImageSelection(null); setSuccess(editing ? 'Cập nhật khóa học thành công.' : 'Thêm khóa học thành công.'); await load();
@@ -120,7 +121,7 @@ export default function ManageCourses() {
 
   return (
     <div>
-      <PageHeader title={<>Quản lý Khóa học</>} description={<>Quản lý nội dung, học phí và hình thức học.</>} actions={<><Button onClick={openCreate}><Plus className="w-4 h-4" /> Thêm khóa học</Button></>} />
+      <PageHeader title={<>Quản lý Khóa học</>} description={<>Quản lý nội dung và giá khóa học tự học.</>} actions={<><Button onClick={openCreate}><Plus className="w-4 h-4" /> Thêm khóa học</Button></>} />
 
       <div className="grid md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_220px_auto] items-end gap-4 bg-white border border-slate-200 rounded-lg p-4 sm:p-5 mb-5">
         <Input label="Tìm kiếm khóa học" aria-label="Tìm kiếm khóa học" type="search" icon={Search} maxLength={200} placeholder="Tên hoặc nội dung khóa học..." value={search} onChange={e => setSearch(e.target.value)} />
@@ -157,7 +158,7 @@ export default function ManageCourses() {
           <Controller name="teacherId" control={control} render={({ field }) => <TeacherSelect result={teacherResult} {...field} disabled={saving} />} />
           {editing?.teacherNeedsSelection && <p className="text-xs text-amber-700">Khóa học chưa liên kết với tài khoản giảng viên hợp lệ. Vui lòng chọn lại từ danh sách hoặc để Chưa phân công.</p>}
           <fieldset className="space-y-2"><legend className="text-sm font-medium mb-2">Hình thức online hỗ trợ</legend>
-            {[['self_paced', 'Video & tài liệu có sẵn'], ['one_to_one', 'Online 1 kèm 1'], ['group', 'Lớp học online (admin tư vấn)']].map(([value, label]) => <label key={value} className="flex gap-2 text-sm"><input type="checkbox" value={value} {...register('onlineFormats')} />{label}</label>)}
+            <label className="flex gap-2 text-sm"><input type="checkbox" {...register('published')} /> Mở bán khóa học tự học</label>
           </fieldset>
           {formError && <p role="alert" className="text-sm text-red-600">{formError}</p>}
           <div className="flex flex-wrap justify-end gap-3 pt-2">

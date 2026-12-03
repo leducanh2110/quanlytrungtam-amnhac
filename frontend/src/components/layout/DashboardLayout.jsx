@@ -1,8 +1,7 @@
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../features/auth/context.js';
 import {
-  LayoutDashboard, BookOpen, Users, GraduationCap,
-  FileText, LogOut,
+  LayoutDashboard, BookOpen, Users, FileText, LogOut,
   ChevronLeft, Menu, ClipboardList, FolderOpen,
   UserCircle, MessagesSquare, Tags, X, Building2
 } from 'lucide-react';
@@ -12,12 +11,11 @@ import SEO from '../SEO.jsx';
 import PageTransition from './PageTransition.jsx';
 import AccountMenu from '../../features/auth/components/AccountMenu.jsx';
 import LogoutConfirmation from '../../features/auth/components/LogoutConfirmation.jsx';
-import MonthlyFeeBanner from '../../features/tuition/components/MonthlyFeeBanner.jsx';
 import { studentNavigation } from '../../features/auth/studentNavigation.js';
 
 export default function DashboardLayout() {
   const auth = useAuth();
-  const { user, logout, isAdmin, isTeacher, isGuest, hasLiveLearning } = auth;
+  const { user, logout, isAdmin, isTeacher, isGuest } = auth;
   const location = useLocation();
   const navigate = useNavigate();
   const [collapsed, setCollapsed] = useState(false);
@@ -70,13 +68,11 @@ export default function DashboardLayout() {
       { to: '/admin/users', icon: Users, label: 'Quản lý người dùng' },
       { to: '/admin/courses', icon: BookOpen, label: 'Quản lý Khóa học' },
       { to: '/admin/lectures', icon: FolderOpen, label: 'Quản lý bài giảng' },
+      { to: '/admin/materials', icon: FolderOpen, label: 'Kho tài liệu' },
       { to: '/admin/coupons', icon: Tags, label: 'Mã giảm giá' },
       { to: '/admin/tabs', icon: FileText, label: 'Bán tab & bản nhạc' },
-      { to: '/admin/classes', icon: GraduationCap, label: 'Quản lý Lớp học' },
       { to: '/admin/enrollments', icon: FileText, label: 'Đăng ký & thanh toán' },
       { to: '/admin/payment-operations', icon: ClipboardList, label: 'Đối soát thanh toán' },
-      { to: '/admin/tuition', icon: ClipboardList, label: 'Quản lý học phí' },
-      { to: '/admin/materials', icon: FolderOpen, label: 'Kho tài liệu' },
       { to: '/admin/about', icon: Building2, label: 'Trang About us' },
 
     );
@@ -84,8 +80,6 @@ export default function DashboardLayout() {
 
   if (isTeacher) {
     menuItems.push(
-      { to: '/teacher/classes', icon: GraduationCap, label: 'Lớp đang dạy' },
-      { to: '/teacher/assignments', icon: ClipboardList, label: 'Bài tập' },
       { to: '/teacher/materials', icon: FolderOpen, label: 'Kho tài liệu' },
     );
   }
@@ -93,7 +87,7 @@ export default function DashboardLayout() {
   if (!isAdmin && !isTeacher) menuItems.push(...studentNavigation(auth));
   else menuItems.push({ to: '/consultations', icon: MessagesSquare, label: isAdmin ? 'Tin nhắn' : 'Nhắn tin với admin' }, { to: '/profile', icon: UserCircle, label: 'Hồ sơ' });
 
-  const sectionLabels = isAdmin ? { '/dashboard': 'Tổng quan', '/admin/users': 'Điều hành', '/admin/coupons': 'Kinh doanh', '/admin/classes': 'Đào tạo', '/admin/about': 'Website', '/consultations': 'Kết nối' } : isTeacher ? { '/dashboard': 'Tổng quan', '/teacher/classes': 'Giảng dạy', '/consultations': 'Kết nối' } : { '/dashboard': 'Không gian của bạn', '/consultations': 'Kết nối' };
+  const sectionLabels = isAdmin ? { '/dashboard': 'Tổng quan', '/admin/users': 'Điều hành', '/admin/coupons': 'Kinh doanh', '/admin/about': 'Website', '/consultations': 'Kết nối' } : isTeacher ? { '/dashboard': 'Tổng quan', '/teacher/materials': 'Giảng dạy', '/consultations': 'Kết nối' } : { '/dashboard': 'Không gian của bạn', '/consultations': 'Kết nối' };
 
   return (
     <div className="min-h-screen flex bg-background">
@@ -181,7 +175,6 @@ export default function DashboardLayout() {
 
         {/* Page Content */}
         <main className="workspace-main p-4 sm:p-6 lg:px-9 lg:py-8 mx-auto">
-          {!isAdmin && !isTeacher && hasLiveLearning && <MonthlyFeeBanner />}
           <PageTransition><Outlet /></PageTransition>
         </main>
       </div>

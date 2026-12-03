@@ -92,7 +92,7 @@ test('unpaid tab delivery and denied material access cannot sign a storage URL',
     await require('../src/modules/tabs/controller.js').download({params:{id:'1'.repeat(24),asset:'tab'},query:{token:'a'.repeat(64)}},res,e=>{throw e;});
     assert.equal(res.code,404);
     mock.method(require('../src/modules/materials/model.js'),'findById',async()=>({course:'1'.repeat(24)}));
-    mock.method(require('../src/modules/tuition/access.js'),'courseAccess',async()=>false);
+    mock.method(require('../src/modules/enrollments/access.js'),'courseAccess',async()=>false);
     await require('../src/modules/materials/files.js').preview({params:{id:'2'.repeat(24)},user:{role:'student'}},res,e=>{throw e;});
 });
 

@@ -106,20 +106,4 @@ module.exports = async ({ evaluate, view, wait, click, fill, pass, send, screens
     state.failReads = {}; await click('Thử lại'); await wait('!!document.querySelector("tbody")'); await fits();
     pass('order-history failures do not masquerade as an empty purchase history and recover through retry');
 
-    const feeId = '0123456789abcdef01234888', feeKey = `/api/monthly-fees/${feeId}`, paymentKey = `${feeKey}/checkout`;
-    state.studentGroup = 'live'; state.liveMonthly = true;
-    state.fees.push({ _id: feeId, period: '2026-11', title: 'Học phí kiểm thử giao diện', amount: 100000, status: 'pending',
-        dueDate: '2099-12-31T12:00:00Z', course: courses[0], class: { name: 'Lớp kiểm thử' } });
-    state.failReads = { [feeKey]: true }; await view(`/student/tuition?fee=${feeId}`);
-    await wait('document.body.textContent.includes("Thử mở lại thông báo")');
-    assert.equal(state.apiWrites[paymentKey] || 0, 0);
-    state.failReads = {}; await click('Thử mở lại thông báo');
-    await wait('document.querySelector("[role=dialog]")?.textContent.includes("Đang chờ xác nhận tự động")');
-    assert.equal(state.apiWrites[paymentKey], 1);
-    state.failReads = { [paymentKey]: true }; await click('Kiểm tra trạng thái');
-    await wait('document.querySelector("[role=dialog] [data-payment-status] [role=alert]") !== null');
-    state.failReads = {}; await click('Kiểm tra trạng thái');
-    await wait('!document.querySelector("[role=dialog] [data-payment-status] [role=alert]")');
-    assert.equal(state.apiWrites[paymentKey], 1); await fits();
-    pass('tuition deep-link failures can be retried; checking a tuition payment reuses the existing checkout instead of issuing another QR');
 };

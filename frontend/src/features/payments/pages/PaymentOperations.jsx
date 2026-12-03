@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import api from '../../../lib/http.js';
 import PageHeader from '../../../components/layout/PageHeader.jsx';
 import { Button, Card, Input, Select, Table, Badge, Modal } from '../../../components/ui/index.jsx';
@@ -10,12 +11,15 @@ const reasons = {
   ORDER_CANCELLED: 'Tiền vào đơn đã hủy · cần đối soát với khách',
   ALREADY_PAID: 'Chuyển thêm vào đơn đã thanh toán', TRANSACTION_REUSED: 'Giao dịch đã gắn với đơn khác',
   TRANSACTION_CHANGED: 'Cùng ID nhưng dữ liệu thay đổi', PROCESSING_RETRY: 'Đang chờ xử lý lại',
+  RETIRED_ORDER: 'Đơn thuộc dịch vụ đã ngừng. Kiểm tra khoản thu thủ công.',
 };
 const labels = { received: 'Đã nhận', matched: 'Đã khớp', review: 'Cần kiểm tra', ignored: 'Bỏ qua', failed: 'Chờ thử lại' };
 const date = value => value ? new Date(value).toLocaleString('vi-VN') : 'Chưa có';
 export default function PaymentOperations() {
-  const [filters, setFilters] = useState({ state: '', reference: '', page: 1 });
-  const [reference, setReference] = useState('');
+  const [params] = useSearchParams();
+  const initialReference = /^GC[A-F0-9]{20}$/.test(params.get('reference') || '') ? params.get('reference') : '';
+  const [filters, setFilters] = useState({ state: '', reference: initialReference, page: 1 });
+  const [reference, setReference] = useState(initialReference);
   const [data, setData] = useState({ items: [], emailReview: [], paidDuplicates: [], pages: 1, total: 0 });
   const [loading, setLoading] = useState(true), [busy, setBusy] = useState(false);
   const [error, setError] = useState(''), [notice, setNotice] = useState(''), [resend, setResend] = useState(null);
@@ -53,7 +57,7 @@ export default function PaymentOperations() {
       { key: 'references', title: 'Mã đơn', render: values => values.join(', ') || 'Không có' },
       { key: 'amount', title: 'Số tiền', render: value => `${value.toLocaleString('vi-VN')}đ` },
       { key: 'state', title: 'Trạng thái', render: value => <Badge variant={value === 'matched' ? 'success' : 'warning'}>{labels[value]}</Badge> },
-      { key: 'reason', title: 'Kết quả', render: value => reasons[value] || value },
+      { key: 'reason', title: 'Kết quả', render: (value, row) => ({ refund_pending: 'Chờ hoàn tiền', refunded: 'Đã hoàn tiền' })[row.resolution?.status] || reasons[value] || value },
       { key: 'createdAt', title: 'Đã nhận', render: date },
       { key: 'action', title: 'Thao tác', render: (_, row) => row.state !== 'matched' && row.state !== 'ignored' && <Button size="sm" variant="outline" disabled={busy || !!row.conflictAt} onClick={() => action(`/payment-operations/${row._id}/retry`, 'Đã đối chiếu lại giao dịch.')}>Đối chiếu lại</Button> },
     ]} />

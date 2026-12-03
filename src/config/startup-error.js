@@ -1,7 +1,7 @@
 const stages = new Set(['configuration', 'application', 'database-connect', 'course-slugs', 'workers', 'http-listen', 'shutdown',
     ...['AboutInstructor', 'AboutPhoto', 'AboutSettings', 'Assignment', 'Attendance', 'Category', 'ChatConversation', 'ChatMessage',
-        'Checkout', 'Class', 'Consultation', 'Contact', 'Coupon', 'Course', 'Enrollment', 'LearningPath', 'Material', 'MonthlyFee',
-        'Progress', 'StorageCleanup', 'Submission', 'TabProduct', 'Tuition', 'User'].map(name => `indexes:${name}`)]);
+        'Checkout', 'Contact', 'Coupon', 'Course', 'Enrollment', 'LearningPath', 'Material',
+        'Progress', 'StorageCleanup', 'TabProduct', 'User'].map(name => `indexes:${name}`)]);
 const configNames = new Set(['MONGODB_URI', 'JWT_SECRET', 'APP_URL', 'MONGODB_DNS_SERVERS', 'MONGODB_MAX_POOL_SIZE', 'TRUST_PROXY_HOPS',
     'FILE_STORAGE', 'B2_KEY_ID', 'B2_APPLICATION_KEY', 'B2_BUCKET_NAME', 'B2_REGION', 'B2_ENDPOINT']);
 const errorNames = new Set(['Error', 'TypeError', 'RangeError', 'MongoServerError', 'MongoParseError', 'MongoAPIError',

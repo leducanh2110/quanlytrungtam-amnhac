@@ -14,7 +14,7 @@ exports.prepare = async (req, res, next) => {
     try { req.trialCourse = await trials.course(req.params.courseId); next(); }
     catch (error) { next(error); }
 };
-exports.publicMetadata = endpoint(async (req, res) => res.json(trials.metadata(await trials.course(req.params.courseId))));
+exports.publicMetadata = endpoint(async (req, res) => res.json(trials.metadata(await trials.course(req.params.courseId, true))));
 exports.adminMetadata = endpoint(async (req, res) => res.json(trials.metadata(await trials.course(req.params.courseId), true)));
 exports.upload = endpoint(async (req, res) => {
     if (!req.file) throw fail(400, 'Vui lòng chọn video học thử.');
@@ -35,7 +35,7 @@ exports.remove = endpoint(async (req, res) => {
     res.json({ trial: null });
 });
 exports.video = endpoint(async (req, res) => {
-    const doc = await trials.course(req.params.courseId), video = doc.trialVideo;
+    const doc = await trials.course(req.params.courseId, true), video = doc.trialVideo;
     if (!video) throw fail(404, 'Khóa học chưa có video học thử.');
     res.set({ 'Content-Type': video.mimeType, 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': 'inline' });
     try {

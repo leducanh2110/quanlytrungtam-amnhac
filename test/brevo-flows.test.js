@@ -4,10 +4,8 @@ const User = require('../src/modules/users/model.js');
 const Course = require('../src/modules/courses/model.js');
 const Enrollment = require('../src/modules/enrollments/model.js');
 const Checkout = require('../src/modules/payments/checkout.model.js');
-const Fee = require('../src/modules/tuition/model.js');
 const authEmail = require('../src/modules/auth/email.js');
 const payments = require('../src/modules/payments/service.js');
-const tuition = require('../src/modules/tuition/service.js');
 const purchases = require('../src/modules/tabs/purchases.js');
 const original = { ...process.env };
 const ids = { buyer: '111111111111111111111111', order: '222222222222222222222222', course: '333333333333333333333333',
@@ -18,7 +16,7 @@ let sent, logs;
 beforeEach(() => {
     Object.assign(process.env, { NODE_ENV: 'production', EMAIL_PROVIDER: 'brevo', BREVO_API_KEY: 'fake-brevo-only',
         BREVO_SENDER_EMAIL: 'verified@example.test', BREVO_SENDER_NAME: 'DAT Music Center', APP_URL: 'https://center.example.test',
-        SMTP_HOST: '', SMTP_FROM: '', SMTP_USER: '', SMTP_PASS: '', SEPAY_ACCOUNT_NUMBER: '123456', SEPAY_BANK: 'TestBank', SEPAY_WEBHOOK_API_KEY: 'fake-sepay-only' });
+        SMTP_HOST: '', SMTP_FROM: '', SMTP_USER: '', SMTP_PASS: '', SEPAY_BIDV_VA: '96247TESTONLY', SEPAY_WEBHOOK_API_KEY: 'fake-sepay-only' });
     sent = []; logs = [];
     mock.method(global, 'fetch', async (url, options) => {
         assert.equal(url, 'https://api.brevo.com/v3/smtp/email'); sent.push(JSON.parse(options.body));
@@ -31,7 +29,7 @@ beforeEach(() => mock.method(User, 'updateOne', async () => ({})));
 afterEach(() => { mock.restoreAll(); process.env = { ...original }; });
 
 test('payment email readiness uses Brevo credentials and never requires SMTP', () => {
-    assert.equal(payments.paymentConfig().bank, 'TestBank');
+    assert.equal(payments.paymentConfig().bank, 'BIDV');
     delete process.env.BREVO_API_KEY;
     assert.throws(payments.paymentConfig, error => error.status === 503 && error.message.includes('BREVO_API_KEY')
         && !error.message.includes('SMTP') && !error.message.includes('fake-sepay-only'));
@@ -64,7 +62,7 @@ test('Brevo auth failure releases only the issued reset token and exposes no pro
 
 function paidOrder(kind) {
     const order = { _id: ids.order, student: ids.buyer, kind, status: 'paid', reference: 'GC0123456789ABCDEF0123',
-        amount: 100000, emailAttempts: 1, enrollment: ids.enrollment, enrollments: [ids.enrollment], tuition: ids.fee,
+        amount: 100000, emailAttempts: 1, enrollment: ids.enrollment, enrollments: [ids.enrollment],
         customerEmail: account.email, lineItems: [{ enrollment: ids.enrollment, title: 'Fingerstyle' }] };
     const updates = [];
     mock.method(Checkout, 'findOneAndUpdate', () => query(order));
@@ -75,19 +73,17 @@ function paidOrder(kind) {
     mock.method(Enrollment, 'find', () => query([registration]));
     mock.method(User, 'findById', () => query(account));
     mock.method(Course, 'findById', () => query({ title: 'Fingerstyle' }));
-    mock.method(tuition, 'fulfill', async () => {});
-    mock.method(Fee, 'findById', () => query({ title: 'Học phí', period: '2026-11', courseTitle: 'Guitar', className: 'Lớp tối' }));
     return { order, updates };
 }
 
-for (const kind of ['course', 'cart', 'tuition']) test(`${kind} paid email reaches Brevo and retains the existing success bookkeeping`, async () => {
+for (const kind of ['course', 'cart']) test(`${kind} paid email reaches Brevo and retains the existing success bookkeeping`, async () => {
     const { order, updates } = paidOrder(kind);
     await payments.deliverEmail(order._id);
     assert.equal(sent.length, 1); assert.deepEqual(sent[0].to, [{ email: account.email }]);
     assert.ok(updates.at(-1).$set.emailSentAt instanceof Date); assert.equal(updates.at(-1).$unset.emailLockUntil, 1);
     assert.equal(order.status, 'paid');
-    assert.ok(sent[0].textContent.includes(kind === 'tuition' ? '/student/tuition' : '/activate'));
-    if (kind !== 'tuition') assert.ok(sent[0].textContent.includes('GC11111111111111111111'));
+    assert.ok(sent[0].textContent.includes('/activate'));
+    assert.ok(sent[0].textContent.includes('GC11111111111111111111'));
 });
 
 for (const kind of ['digital', 'cart']) test(`${kind} email sends the complete tab bundle in one request with original links`, async () => {
@@ -111,20 +107,4 @@ for (const status of [401, 429, 503]) test(`Brevo ${status} leaves payment paid 
     assert.ok(updates.at(-1).$set.emailNextAttemptAt > new Date()); assert.equal(updates.at(-1).$set.emailSentAt, undefined);
     assert.equal(updates.at(-1).$set.status, undefined); assert.equal(updates.at(-1).$unset.emailLockUntil, 1);
     assert.ok(!JSON.stringify(logs).includes('private-provider-response'));
-});
-
-test('tuition notice uses Brevo; an outage retains the existing notice retry and fee status', async () => {
-    const fee = { _id: ids.fee, student: ids.buyer, status: 'pending', title: 'Học phí tháng', courseTitle: 'Guitar', className: 'Lớp tối',
-        period: '2026-11', amount: 100000, dueDate: new Date('2026-11-30T00:00:00Z'), noticeAttempts: 1 };
-    const updates = [];
-    mock.method(Fee, 'findOneAndUpdate', async () => fee);
-    mock.method(Fee, 'updateOne', async (_, update) => { updates.push(update); });
-    mock.method(User, 'findById', () => query(account));
-    await tuition.sendNotice(ids.fee);
-    assert.equal(sent.length, 1); assert.ok(sent[0].textContent.includes(`/student/tuition?fee=${ids.fee}`));
-    assert.ok(updates[0].$set.noticeSentAt instanceof Date);
-    mock.method(global, 'fetch', async () => new Response('{}', { status: 503 }));
-    await tuition.sendNotice(ids.fee);
-    assert.ok(updates[1].$set.noticeNextAttemptAt > new Date()); assert.equal(updates[1].$set.noticeSentAt, undefined);
-    assert.equal(fee.status, 'pending');
 });

@@ -1,6 +1,5 @@
 const Course = require('./model.js');
 const Category = require('./category.model.js');
-const Class = require('../classes/model.js');
 const Enrollment = require('../enrollments/model.js');
 const mongoose = require('mongoose');
 const { uniqueSlug } = require('./slugs.js');
@@ -14,6 +13,8 @@ const endpoint = fn => async (req, res, next) => {
 };
 const escapeRegex = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const courseFields = ['title', 'description', 'price', 'duration', 'onlineFormats', 'lessons', 'category'];
+const { publicCourseFilter, isPublicCourse } = require('./catalog.js');
+const publicFormats = course => ({ ...course, onlineFormats: isPublicCourse(course) ? ['self_paced'] : [] });
 const courseData = body => Object.fromEntries(courseFields.filter(field => body[field] !== undefined)
     .map(field => [field, body[field]]));
 const courseTeacher = async body => {
@@ -48,7 +49,7 @@ exports.createCourse = endpoint(async (req, res) => {
 exports.getAllCourses = endpoint(async (req, res) => {
     const pagination = require('../../shared/utils/pagination.js'), paging = pagination.parse(req.query);
     const { search, category, minPrice, maxPrice, sort } = req.query;
-    const filter = {};
+    const filter = req.user?.role === 'admin' ? {} : { ...publicCourseFilter };
     if (search) {
         const pattern = { $regex: escapeRegex(search), $options: 'i' };
         filter.$or = [{ title: pattern }, { description: pattern }];
@@ -65,16 +66,16 @@ exports.getAllCourses = endpoint(async (req, res) => {
     const query = Course.find(filter).sort(sortOptions[sort] || sortOptions.newest);
     if (optionsOnly) query.select('title'); else query.populate('category', 'name slug');
     const [courses, total] = await Promise.all([pagination.apply(query, paging).lean(), paging ? Course.countDocuments(filter) : null]);
-    const resolved = optionsOnly ? courses : await teachers.resolve(courses, 'teacherName');
+    const resolved = optionsOnly ? courses : (await teachers.resolve(courses, 'teacherName')).map(publicFormats);
     res.json(paging ? { courses: resolved, total, ...pagination.info(paging, total) } : resolved);
 });
 
 exports.getCourseById = endpoint(async (req, res) => {
     const query = mongoose.isObjectIdOrHexString(req.params.id) ? Course.findById(req.params.id) : Course.findOne({ slug: req.params.id });
     const course = await query.populate('category', 'name slug');
-    if (!course) return res.status(404).json({ message: 'Không tìm thấy khóa học' });
+    if (!course || !isPublicCourse(course)) return res.status(404).json({ message: 'Không tìm thấy khóa học' });
     const resolved = (await teachers.resolve([course], 'teacherName'))[0];
-    res.json({ ...resolved, instructorProfile: await aboutInstructors.forTeacher(resolved.teacherId) });
+    res.json({ ...publicFormats(resolved), instructorProfile: await aboutInstructors.forTeacher(resolved.teacherId) });
 });
 
 exports.updateCourse = endpoint(async (req, res) => {
@@ -116,12 +117,6 @@ exports.deleteCourse = endpoint(async (req, res) => {
     const course = await Course.findById(courseId);
     if (!course) return res.status(404).json({ message: 'Không tìm thấy khóa học!' });
 
-    const classCount = await Class.countDocuments({ course: courseId });
-    if (classCount > 0) {
-        return res.status(400).json({
-            message: `Không thể xóa! Khóa học này đang có ${classCount} lớp học liên quan. Vui lòng xóa các lớp trước.`,
-        });
-    }
     const enrollmentCount = await Enrollment.countDocuments({ course: courseId });
     if (enrollmentCount > 0) {
         return res.status(400).json({

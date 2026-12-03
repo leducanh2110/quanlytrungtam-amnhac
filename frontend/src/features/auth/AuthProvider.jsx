@@ -60,8 +60,7 @@ export function AuthProvider({ children }) {
           localStorage.setItem('user', JSON.stringify(updated)); return updated;
         });
         setAccess({ key: accessKey, hasEnrollment: data.role !== 'guest' && data.hasEnrollment === true,
-        hasSelfPaced: data.hasSelfPaced === true, hasLiveLearning: data.hasLiveLearning === true,
-        canPayTuition: data.canPayTuition === true || data.hasLiveLearning === true, error: '' });
+        hasSelfPaced: data.hasSelfPaced === true, error: '' });
       }
       return data.hasEnrollment === true;
     } catch {
@@ -126,8 +125,6 @@ export function AuthProvider({ children }) {
       isAdmin, isTeacher, isStudent, isGuest, isCustomer,
       hasEnrollment: !!token && isStudent && access.key === accessKey && access.hasEnrollment,
       hasSelfPaced: !!token && isStudent && access.key === accessKey && access.hasSelfPaced === true,
-      hasLiveLearning: !!token && isStudent && access.key === accessKey && access.hasLiveLearning === true,
-      canPayTuition: !!token && access.key === accessKey && access.canPayTuition === true,
       accessLoading: !!token && isCustomer && access.key !== accessKey,
       accessError: access.key === accessKey ? access.error : '',
       refreshLearningAccess,

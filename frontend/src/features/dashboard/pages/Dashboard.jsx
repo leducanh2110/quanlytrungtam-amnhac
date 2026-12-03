@@ -1,7 +1,7 @@
 import PageHeader from '../../../components/layout/PageHeader.jsx';
 import { useAuth } from '../../auth/context.js';
 import { Card } from '../../../components/ui/index.jsx';
-import { BookOpen, ClipboardList, TrendingUp } from 'lucide-react';
+import { BookOpen, TrendingUp } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { progressService } from '../../lectures/api/progress.js';
@@ -36,8 +36,7 @@ export default function Dashboard() {
     );
   } else if (isTeacher) {
     cards.push(
-      { to: '/teacher/classes', icon: BookOpen, label: 'Lớp đang dạy', desc: 'Xem các lớp bạn phụ trách' },
-      { to: '/teacher/assignments', icon: ClipboardList, label: 'Bài tập', desc: 'Quản lý bài tập' },
+      { to: '/teacher/materials', icon: BookOpen, label: 'Kho tài liệu', desc: 'Xem và quản lý tài liệu tự học' },
     );
   } else {
     cards.push(...studentNavigation(auth).filter(item => item.to !== '/dashboard'));

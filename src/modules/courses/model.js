@@ -11,8 +11,8 @@ const courseSchema = new mongoose.Schema({
     teacherId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
     price: { type: Number, min: 0, default: 0, validate: Number.isSafeInteger },
     onlineFormats: {
-        type: [String], enum: ['self_paced', 'one_to_one', 'group'],
-        default: ['self_paced', 'one_to_one', 'group'],
+        type: [String], enum: ['self_paced'],
+        default: ['self_paced'],
     },
     // Public preview is independent of paid lessons and their playback grants.
     trialVideo: { type: new mongoose.Schema({

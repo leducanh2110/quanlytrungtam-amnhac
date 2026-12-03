@@ -88,11 +88,11 @@ test('plain text and multiline messages are saved once when the client retries',
     }
     assert.equal(saved.senderName, 'Server name');
 });
-test('admin inbox enforces its role, validates groups, and derives categories from database roles and paid courses', async t => {
+test('admin inbox enforces its role, validates groups, and uses paid courses to find learners', async t => {
     const aggregate = mock.method(Conversation, 'aggregate', async pipeline => {
         const stages = pipeline.filter(stage => stage.$lookup).map(stage => stage.$lookup);
         assert.ok(stages.some(stage => stage.from === 'checkouts'));
-        assert.ok(!stages.some(stage => stage.from === 'classes' || stage.from === 'enrollments'));
+        assert.ok(!stages.some(stage => stage.from === 'classes'));
         const grouping = pipeline.find(stage => stage.$set?.group).$set.group.$switch;
         assert.equal(grouping.branches[0].then, 'teachers'); assert.equal(grouping.branches[1].then, 'students'); assert.equal(grouping.default, 'guests');
         const facet = pipeline.at(-1).$facet;

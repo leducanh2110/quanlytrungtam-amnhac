@@ -17,8 +17,4 @@ router.post('/activate', limit, controller.activate);
 router.post('/enrollments/:id/checkout', limit, mongoIdParam(), body('couponCode').optional().isString().bail().trim().isLength({ max: 40 }), handleValidation, controller.checkout);
 router.post('/enrollments/:id/resend', limit, mongoIdParam(), handleValidation, controller.resend);
 router.get('/enrollments/:id/content', mongoIdParam(), handleValidation, controller.content);
-router.get('/conversations', controller.conversations);
-router.get('/conversations/:id', mongoIdParam(), handleValidation, controller.conversation);
-router.post('/conversations/:id/messages', limit, mongoIdParam(), handleValidation, controller.message);
-router.post('/conversations/:id/assign', adminOnly, mongoIdParam(), handleValidation, controller.assign);
 module.exports = router;

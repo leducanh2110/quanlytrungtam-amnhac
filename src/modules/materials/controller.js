@@ -54,7 +54,7 @@ exports.uploadMaterial = mutateFile(async (req, res, next) => {
 // ================================================================
 exports.getAllMaterials = async (req, res, next) => {
     try {
-        if (req.user.role === 'guest') return require('../tuition/access.js').unpaid(res);
+        if (req.user.role === 'guest') return require('../enrollments/access.js').unpaid(res);
         const pagination = require('../../shared/utils/pagination.js'), paging = pagination.parse(req.query);
         const { category, course, fileType, search, tag, status } = req.query;
 
@@ -66,7 +66,7 @@ exports.getAllMaterials = async (req, res, next) => {
         if (category) filter.category = category;
         if (course) filter.course = course;
         if (require('../users/roles.js').isCustomer(req.user.role)) {
-            const allowed = await require('../tuition/access.js').accessible(req.user.id);
+            const allowed = await require('../enrollments/access.js').accessible(req.user.id);
             filter.$and = [{ $or: [{ course: null }, { course: { $in: allowed.courses } }] }];
         }
         if (fileType) filter.fileType = fileType;
@@ -117,7 +117,7 @@ exports.getMaterialById = async (req, res, next) => {
             return res.status(404).json({ message: 'Không tìm thấy tài liệu!' });
         }
 
-        if (material.course && !await require('../tuition/access.js').courseAccess(req, res, material.course)) return;
+        if (material.course && !await require('../enrollments/access.js').courseAccess(req, res, material.course)) return;
         res.set('Cache-Control', 'no-store');
         res.json(material);
     } catch (error) {
@@ -132,7 +132,7 @@ exports.getMaterialById = async (req, res, next) => {
 // ================================================================
 exports.getMaterialsByCourse = async (req, res, next) => {
     try {
-        if (!await require('../tuition/access.js').courseAccess(req, res, req.params.courseId)) return;
+        if (!await require('../enrollments/access.js').courseAccess(req, res, req.params.courseId)) return;
         const materials = await Material.find({
             course: req.params.courseId,
             status: 'active',

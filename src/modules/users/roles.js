@@ -8,21 +8,21 @@ const isStaff = role => role === 'teacher' || role === 'admin';
 const paidFilter = student => ({
     ...(student === undefined ? {} : { student }), status: 'paid', ready: { $ne: false },
     $or: [{ kind: 'course', enrollment: { $ne: null } },
-        { kind: 'cart', 'enrollments.0': { $exists: true } },
-        { kind: 'tuition', tuition: { $ne: null } }],
+        { kind: 'cart', 'enrollments.0': { $exists: true } }],
 });
-// Old accounts were all saved as "student", including unpaid customers.
-// Resolve those records from the payment ledger without a bulk data rewrite.
+const learnerIds = ids => Checkout.distinct('student', paidFilter(ids && { $in: ids }));
+
 const resolve = async user => {
     if (isStaff(user.role)) return user.role;
     if (!isCustomer(user.role)) return 'guest';
     if (user.studentSince) return 'student';
-    return await Checkout.exists(paidFilter(user._id || user.id)) ? 'student' : 'guest';
+    const id = user._id || user.id;
+    if (!id) return 'guest';
+    return await Checkout.exists(paidFilter(id)) ? 'student' : 'guest';
 };
 const resolveMany = async users => {
     const candidates = users.filter(user => isCustomer(user.role) && !user.studentSince);
-    const paid = candidates.length ? await Checkout.distinct('student', paidFilter({ $in: candidates.map(user => user._id) })) : [];
-    const ids = new Set(paid.map(String));
+    const ids = new Set(candidates.length ? (await learnerIds(candidates.map(user => user._id))).map(String) : []);
     return users.map(user => ({ ...user, role: isStaff(user.role) ? user.role
         : isCustomer(user.role) && (user.studentSince || ids.has(String(user._id))) ? 'student' : 'guest' }));
 };
@@ -40,14 +40,13 @@ const publicUser = async (user, knownRole) => {
     delete data.studentSince;
     return data;
 };
-// The same payment-based expression is shared by the admin dashboard/inbox.
-const paidLookup = (owner, as = 'paidCourses') => ({ $lookup: {
+const learnerLookups = owner => [{ $lookup: {
     from: Checkout.collection.name, let: { owner }, pipeline: [
         { $match: { ...paidFilter(), $expr: { $eq: ['$student', '$$owner'] } } }, { $limit: 1 }, { $project: { _id: 1 } },
-    ], as,
-} });
+    ], as: 'paidCourses',
+} }];
 const learnerExpression = (role = '$role', since = '$studentSince') => ({ $and: [
     { $in: [role, ['guest', 'student']] },
     { $or: [{ $ne: [{ $ifNull: [since, null] }, null] }, { $gt: [{ $size: '$paidCourses' }, 0] }] },
 ] });
-module.exports = { values, isCustomer, isStaff, paidFilter, resolve, resolveMany, promote, publicUser, paidLookup, learnerExpression };
+module.exports = { values, isCustomer, isStaff, learnerIds, resolve, resolveMany, promote, publicUser, learnerLookups, learnerExpression };

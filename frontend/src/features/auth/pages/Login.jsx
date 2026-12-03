@@ -39,7 +39,7 @@ export default function Login() {
         return;
       }
       if (user.role === 'admin') navigate('/admin/users');
-      else if (user.role === 'teacher') navigate('/teacher/classes');
+      else if (user.role === 'teacher') navigate('/teacher/materials');
       else if (user.role === 'guest') navigate('/student/orders');
       else navigate('/dashboard');
     } catch (err) {

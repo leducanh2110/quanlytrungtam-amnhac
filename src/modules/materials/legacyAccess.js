@@ -1,6 +1,6 @@
 const Material = require('./model.js');
 const { protect } = require('../auth/middleware.js');
-const { courseAccess } = require('../tuition/access.js');
+const { courseAccess } = require('../enrollments/access.js');
 const path = require('path');
 
 // Old /uploads links must not bypass the protected material download endpoint.
@@ -16,7 +16,7 @@ module.exports = async (req, res, next) => {
         }
         return protect(req, res, () => {
             (res.locals ||= {}).privateMaterial = true;
-            if (req.user.role === 'guest') return require('../tuition/access.js').unpaid(res);
+            if (req.user.role === 'guest') return require('../enrollments/access.js').unpaid(res);
             if (material.status === 'archived' && require('../users/roles.js').isCustomer(req.user.role)) return res.status(404).json({ message: 'Không tìm thấy tài liệu!' });
             Promise.resolve(material.course ? courseAccess(req, res, material.course) : true).then(allowed => {
                 if (allowed) {

@@ -20,7 +20,7 @@ export default function AccountMenu() {
     document.addEventListener('pointerdown', outside); document.addEventListener('keydown', keydown);
     return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', keydown); };
   }, [open]);
-  const links = isCustomer ? studentNavigation(auth, true).map(item => [item.to, item.label]) : [[user?.role === 'admin' ? '/dashboard' : '/teacher/classes', user?.role === 'admin' ? 'Quản trị trung tâm' : 'Không gian giảng dạy'], ['/consultations', user?.role === 'admin' ? 'Tin nhắn' : 'Nhắn tin với admin'], ['/profile', 'Hồ sơ tài khoản']];
+  const links = isCustomer ? studentNavigation(auth, true).map(item => [item.to, item.label]) : [[user?.role === 'admin' ? '/dashboard' : '/teacher/materials', user?.role === 'admin' ? 'Quản trị trung tâm' : 'Không gian giảng dạy'], ['/consultations', user?.role === 'admin' ? 'Tin nhắn' : 'Nhắn tin với admin'], ['/profile', 'Hồ sơ tài khoản']];
   return <div className="relative" ref={root}>
     <button ref={trigger} type="button" aria-label="Mở menu tài khoản" aria-expanded={open} aria-controls={id} onClick={() => setOpen(value => !value)} className="icon-motion flex items-center gap-2 p-1.5 rounded-lg hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-primary/25">
       <span className="w-9 h-9 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center overflow-hidden font-semibold">{user?.avatar ? <img src={user.avatar} alt="" className="w-full h-full object-cover" /> : user?.name?.charAt(0)?.toUpperCase() || <UserRound className="w-5 h-5" />}</span><ChevronDown className="hidden sm:block w-4 h-4 text-slate-500" />

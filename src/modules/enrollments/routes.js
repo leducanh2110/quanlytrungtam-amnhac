@@ -1,25 +1,16 @@
-const express = require('express');
-const router = express.Router();
-const enrollmentController = require('./controller.js');
-const { protect, adminOnly } = require('../auth/middleware.js');
+const router = require('express').Router();
+const { protect, adminOnly, customerOnly } = require('../auth/middleware.js');
+const endpoint = require('../../shared/utils/endpoint.js');
+const Enrollment = require('./model.js');
 
-// Học viên đăng ký (Cần login) - API cũ
-router.post('/subscribe', protect, enrollmentController.enrollCourse);
-
-// Học viên xem danh sách đăng ký của mình (Cần login)
-router.get('/my', protect, enrollmentController.getMyEnrollments);
-
-// Admin xem danh sách (Cần quyền Admin) - Cập nhật để hỗ trợ danh sách duyệt
-router.get('/admin/list', protect, adminOnly, enrollmentController.getEnrollments);
-
-// Tính năng Đăng ký Khóa học Nâng cao (Có minh chứng thanh toán)
-router.post('/request', protect, (req, res, next) => {
-    if (!['offline_class', 'offline_1v1'].includes(req.body.type)) {
-        return res.status(410).json({ message: 'Vui lòng đăng ký online bằng luồng thanh toán QR mới.' });
-    }
-    next();
-}, enrollmentController.requestEnrollment);
-router.patch('/:id/approve', protect, adminOnly, enrollmentController.approveEnrollment);
-router.patch('/:id/reject', protect, adminOnly, enrollmentController.rejectEnrollment);
+router.get('/my', protect, customerOnly, endpoint(async (req, res) => {
+    res.json(await Enrollment.find({ student: req.user.id, enrollmentType: 'online_self_paced' })
+        .populate('course', 'title price duration').sort({ createdAt: -1 }));
+}));
+router.get('/admin/list', protect, adminOnly, endpoint(async (req, res) => {
+    res.json(await Enrollment.find({ enrollmentType: 'online_self_paced' })
+        .populate('course', 'title').populate('student', 'name email').sort({ createdAt: -1 }).limit(500));
+}));
+router.post('/subscribe', protect, (req, res) => res.status(410).json({ message: 'Vui lòng mua khóa tự học qua giỏ hàng.' }));
 
 module.exports = router;

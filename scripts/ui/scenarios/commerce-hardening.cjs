@@ -1,19 +1,8 @@
 const assert = require('node:assert/strict');
-module.exports = async ({ evaluate, view, wait, click, fill, pass, send, state, courses, user, tabOrders, enrollmentIds, advising }) => {
-    state.pendingOnly = true; state.tuitionBill = true;
+module.exports = async ({ evaluate, view, wait, click, fill, pass, send, state, user, tabOrders }) => {
+    state.pendingOnly = true;
     await evaluate(`localStorage.setItem('token','test-student');localStorage.setItem('user',JSON.stringify(${JSON.stringify(user)}))`);
-    advising.student = { _id: user.id, name: user.name, email: user.email };
-    await view(`/consultations?view=classes&enrollment=${enrollmentIds[0]}`);
-    await wait('!!document.querySelector(\'input[placeholder="Nhập tin nhắn..."]\')');
-    assert.equal(await evaluate('location.pathname'), '/consultations');
-    await fill('input[placeholder="Nhập tin nhắn..."]', 'Tư vấn lớp đầu tiên khi chưa thanh toán'); await click('Gửi');
-    await wait('document.querySelector("main").textContent.includes("Tư vấn lớp đầu tiên khi chưa thanh toán")');
-    assert.equal(advising.messages.at(-1).role, 'student');
-    pass('a first-time live student can open their advising thread and message admin without paid learning access');
-    await view('/student/tuition'); await wait('document.querySelector("h1")?.textContent.includes("Học phí hàng tháng")');
-    assert.equal(await evaluate('location.pathname'), '/student/tuition');
-    assert.equal(await evaluate('!!document.querySelector(\'aside a[href="/student/tuition"]\')'), true);
-    for (const route of ['/student/lectures', '/student/materials', '/student/assignments']) {
+    for (const route of ['/student/lectures', '/student/materials']) {
         assert.equal(await evaluate(`!!document.querySelector('aside a[href="${route}"]')`), false);
     }
     const order = { _id: '0123456789abcdef01234602', kind: 'digital', reference: 'GC12345678901234567890',
@@ -25,7 +14,7 @@ module.exports = async ({ evaluate, view, wait, click, fill, pass, send, state, 
     await evaluate(`document.querySelector('tbody a[href="/tabs/orders/${order._id}"]').click()`);
     await wait('document.querySelector("h1")?.textContent.includes("Đơn mua tab")');
     assert.equal(await evaluate('location.pathname'), `/tabs/orders/${order._id}`);
-    pass('first tuition bill is reachable without enabling unpaid learning; digital history reopens the owned payment page');
+    pass('unpaid learning stays restricted; digital history reopens the owned payment page');
 
     await evaluate(`localStorage.setItem('token','test-admin');localStorage.setItem('user',JSON.stringify(${JSON.stringify({ ...user, role: 'admin' })}))`);
     await view('/admin/payment-operations'); await wait('document.querySelector("tbody")?.textContent.includes("Sai số tiền")');

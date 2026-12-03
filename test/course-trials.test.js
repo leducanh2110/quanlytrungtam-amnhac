@@ -5,7 +5,6 @@ const fs = require('fs/promises');
 const { randomUUID } = require('crypto');
 const Course = require('../src/modules/courses/model.js');
 const User = require('../src/modules/users/model.js');
-const Class = require('../src/modules/classes/model.js');
 const Enrollment = require('../src/modules/enrollments/model.js');
 const trials = require('../src/modules/courses/trials.js');
 const paid = require('../src/modules/lectures/storage.js');
@@ -25,7 +24,7 @@ async function setup(t) {
     doc.save = async () => { await doc.validate(); return doc; };
     mock.method(Course, 'findById', value => query(!deleted && value === id ? doc : null));
     mock.method(Course, 'findByIdAndDelete', () => { deleted = true; return query(doc); });
-    mock.method(Class, 'countDocuments', async () => 0);
+    mock.method(Enrollment, 'countDocuments', async () => 0);
     mock.method(Enrollment, 'countDocuments', async () => 0);
     mock.method(require('jsonwebtoken'), 'verify', role => ({ id: role }));
     mock.method(User, 'findById', role => query({ _id: role, role, studentSince: new Date(0) }));
@@ -154,7 +153,7 @@ test('trial streaming cannot resolve private lesson files or paths outside its d
 test('course deletion cleans up its trial only after permitted deletion', async t => {
     const { request, doc } = await setup(t);
     await request(adminUrl, { method: 'PUT', body: upload() }); const filename = doc.trialVideo.filename;
-    const counter = mock.method(Class, 'countDocuments', async () => 1);
+    const counter = mock.method(Enrollment, 'countDocuments', async () => 1);
     assert.equal((await request(`/api/courses/${id}`, { method: 'DELETE' })).status, 400); await fs.access(trials.location(filename));
     counter.mock.mockImplementation(async () => 0);
     assert.equal((await request(`/api/courses/${id}`, { method: 'DELETE' })).status, 200);

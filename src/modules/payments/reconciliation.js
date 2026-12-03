@@ -1,16 +1,20 @@
 const { randomUUID } = require('node:crypto');
 const State = require('./reconciliation.model.js');
 const transactions = require('./transactions.js');
+const bank = require('./bank.js');
+const stateId = 'sepay-v1-bidv';
 const enabled = () => process.env.SEPAY_RECONCILIATION_ENABLED === 'true';
 const fail = code => Object.assign(new Error('Đối soát SePay chưa hoàn tất. Kiểm tra cấu hình hoặc nhật ký quản trị.'), { code, status: 503 });
 const bankTime = date => new Date(date.getTime() + 7 * 3600000).toISOString().slice(0, 19).replace('T', ' ');
 
 async function sync() {
     if (!enabled()) return { enabled: false };
-    if (!process.env.SEPAY_API_TOKEN?.trim() || !process.env.SEPAY_ACCOUNT_NUMBER?.trim()) throw fail('SEPAY_RECONCILIATION_CONFIG');
+    const target = bank.destination();
+    const queryAccount = process.env.SEPAY_BIDV_RECONCILIATION_ACCOUNT_NUMBER?.trim();
+    if (!process.env.SEPAY_API_TOKEN?.trim() || !queryAccount || !target) throw fail('SEPAY_RECONCILIATION_CONFIG');
     const token = randomUUID(), now = new Date();
-    await State.updateOne({ _id: 'sepay-v1' }, { $setOnInsert: { nextRunAt: new Date(0), initialWindowStart: new Date(Date.now() - 24 * 3600000) } }, { upsert: true });
-    const state = await State.findOneAndUpdate({ _id: 'sepay-v1', nextRunAt: { $lte: now },
+    await State.updateOne({ _id: stateId }, { $setOnInsert: { nextRunAt: new Date(0), initialWindowStart: new Date(Date.now() - 24 * 3600000) } }, { upsert: true });
+    const state = await State.findOneAndUpdate({ _id: stateId, nextRunAt: { $lte: now },
         $or: [{ lockUntil: null }, { lockUntil: { $lt: now } }] }, { $set: {
         lockToken: token, lockUntil: new Date(Date.now() + 240000), lastAttemptAt: now,
     } }, { returnDocument: 'after' });
@@ -24,7 +28,7 @@ async function sync() {
         const cursor = state.lastTransactionId ? BigInt(state.lastTransactionId) : null;
         // Numeric cursor captures newly ingested/backdated bank transactions.
         // Overlap the last 100 IDs; the journal deduplicates their replays.
-        url.search = new URLSearchParams({ account_number: process.env.SEPAY_ACCOUNT_NUMBER.trim(), limit: '5000',
+        url.search = new URLSearchParams({ account_number: queryAccount, limit: '5000',
             ...(cursor ? { since_id: String(cursor > 100n ? cursor - 100n : 0n) }
                 : { transaction_date_min: bankTime(state.initialWindowStart || new Date(Date.now() - 24 * 3600000)), transaction_date_max: bankTime(now) }),
         }).toString();
@@ -40,9 +44,11 @@ async function sync() {
             if (BigInt(item.id) > highest) highest = BigInt(item.id);
             const incoming = Number(item.amount_in), outgoing = Number(item.amount_out);
             if (!Number.isSafeInteger(incoming) || !Number.isSafeInteger(outgoing) || incoming < 0 || outgoing < 0) throw fail('SEPAY_RECONCILIATION_AMOUNT');
-            if (incoming === 0) continue;
-            await transactions.receive({ id: item.id, transferType: 'in', transferAmount: incoming,
-                accountNumber: item.account_number, content: item.transaction_content, code: item.code }, 'backfill');
+            const payment = { id: item.id, transferType: 'in', transferAmount: incoming,
+                accountNumber: item.account_number, gateway: item.bank_brand_name, subAccount: item.sub_account,
+                content: item.transaction_content, code: item.code };
+            if (incoming === 0 || outgoing !== 0 || !bank.matches(payment, target)) continue;
+            await transactions.receive(payment, 'backfill');
             received++;
         }
         await State.updateOne(owned, { $set: { lastSuccessAt: now, ...(highest ? { lastTransactionId: String(highest) } : {}), nextRunAt: new Date(Date.now() + 300000) },
@@ -54,4 +60,4 @@ async function sync() {
         throw fail(code);
     }
 }
-module.exports = { enabled, sync };
+module.exports = { enabled, sync, stateId };

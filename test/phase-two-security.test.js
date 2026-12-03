@@ -3,8 +3,6 @@ const assert = require('node:assert/strict');
 const express = require('express');
 const Path = require('../src/modules/courses/learning-path.model.js');
 const Course = require('../src/modules/courses/model.js');
-const Class = require('../src/modules/classes/model.js');
-const Fee = require('../src/modules/tuition/model.js');
 const Material = require('../src/modules/materials/model.js');
 const controller = require('../src/modules/courses/learning-path.controller.js');
 const errors = require('../src/middlewares/errorHandler.js');
@@ -20,7 +18,6 @@ test('P02: a teacher cannot update a learning path for an unassigned course, eve
     const path = { _id: id(1), course: id(2), createdBy: id(3) };
     mock.method(Path, 'findById', () => query(path));
     mock.method(Course, 'findById', () => query({ _id: id(2), teacherId: id(4) }));
-    mock.method(Class, 'exists', async () => null);
     const update = mock.method(Path, 'findByIdAndUpdate', () => query(path));
     const req = { params: { id: id(1) }, user: { id: id(3), role: 'teacher' }, body: { title: 'Unauthorized update' } }, res = response();
     await invoke(controller.updateLearningPath, req, res);
@@ -32,7 +29,6 @@ test('P02: an unassigned teacher cannot add, edit or remove topics', async () =>
     topics.id = () => topics[0]; topics.pull = mock.fn();
     mock.method(Path, 'findById', () => query({ _id: id(1), course: id(2), topics, save }));
     mock.method(Course, 'findById', () => query({ _id: id(2), teacherId: id(4) }));
-    mock.method(Class, 'exists', async () => null);
     for (const action of ['addTopic', 'updateTopic', 'removeTopic']) {
         const req = { params: { id: id(1), topicId: id(5) }, user: { id: id(3), role: 'teacher' }, body: { title: 'Changed', weekNumber: 1 } }, res = response();
         await invoke(controller[action], req, res); assert.equal(res.statusCode, 403, action);
@@ -40,32 +36,17 @@ test('P02: an unassigned teacher cannot add, edit or remove topics', async () =>
     assert.equal(save.mock.callCount(), 0); assert.equal(topics[0].title, 'Original');
 });
 
-test('P02: assigned course teachers, class teachers and admins retain update access', async () => {
+test('P02: assigned course teachers and admins retain update access', async () => {
     mock.method(Path, 'findById', () => query({ _id: id(1), course: id(2) }));
     const update = mock.method(Path, 'findByIdAndUpdate', () => query({ _id: id(1), title: 'Updated' }));
-    for (const scope of ['course', 'class', 'admin']) {
+    for (const scope of ['course', 'admin']) {
         mock.method(Course, 'findById', () => query({ _id: id(2), teacherId: scope === 'course' ? id(3) : id(4) }));
-        mock.method(Class, 'exists', async filter => { assert.equal(String(filter.teacher), id(3)); return scope === 'class' ? { _id: id(6) } : null; });
         const req = { params: { id: id(1) }, user: { id: id(3), role: scope === 'admin' ? 'admin' : 'teacher' }, body: { title: 'Updated' } }, res = response();
         await invoke(controller.updateLearningPath, req, res); assert.equal(res.statusCode, 200, scope);
     }
-    assert.equal(update.mock.callCount(), 3);
+    assert.equal(update.mock.callCount(), 2);
 });
 
-test('P03: students see class schedule but not classmates contacts or staff notes; teachers retain roster', async () => {
-    const cls = { _id: id(1), name: 'Class fixture', mode: 'offline', course: id(2), teacher: id(3), students: [id(4), id(5)], note: 'Staff private note', schedule: [{ day: 'Monday', time: '18:00', room: 'Room A' }] };
-    const populated = { ...cls, students: [{ _id: id(4), name: 'Me', email: 'me@example.invalid' }, { _id: id(5), name: 'Other', email: 'other@example.invalid', phoneNumber: '123456789' }], teacher: { _id: id(3), name: 'Teacher', email: 'teacher@example.invalid' } };
-    mock.method(Class, 'findById', () => ({ ...query(populated), then(a, b) { return Promise.resolve(cls).then(a, b); }, populate() { return query(populated); } }));
-    mock.method(Fee, 'find', () => query([]));
-    for (const role of ['student', 'teacher', 'admin']) {
-        const req = { params: { id: id(1) }, user: { id: role === 'student' ? id(4) : id(3), role } }, res = response();
-        await invoke(require('../src/modules/classes/controller.js').getClassById, req, res);
-        assert.equal(res.statusCode, 200); assert.equal(res.data.schedule[0].room, 'Room A');
-        const payload = JSON.stringify(res.data);
-        if (role === 'student') { assert.ok(!payload.includes('other@example.invalid')); assert.ok(!payload.includes('123456789')); assert.equal(res.data.note, undefined); }
-        else { assert.ok(payload.includes('other@example.invalid')); assert.equal(res.data.note, cls.note); }
-    }
-});
 
 test('P03: public learning paths never expose author email or paid resource URLs', async () => {
     mock.method(Path, 'find', () => query([{ toObject: () => ({ _id: id(1), title: 'Overview', createdBy: { _id: id(3), name: 'Teacher', email: 'private@example.invalid' }, topics: [{ title: 'Week 1', resources: ['https://example.invalid/paid.pdf'] }] }) }]));

@@ -1,7 +1,7 @@
 const User = require('../users/model.js');
-const Class = require('../classes/model.js');
 const Course = require('../courses/model.js');
 const Checkout = require('../payments/checkout.model.js');
+const { storeFilter } = require('../payments/order-kinds.js');
 const endpoint = require('../../shared/utils/endpoint.js');
 
 const timeZone = 'Asia/Ho_Chi_Minh';
@@ -15,19 +15,18 @@ exports.get = endpoint(async (req, res) => {
     const year = req.query.year === undefined ? currentYear() : Number(req.query.year);
     const { start, end } = yearRange(year);
     const learner = require('../users/roles.js').learnerExpression();
-    const [people, classes, courses, payments] = await Promise.all([
+    const [people, courses, payments] = await Promise.all([
         User.aggregate([
             { $match: { role: { $in: ['guest', 'student', 'teacher'] } } },
             { $project: { role: 1, studentSince: 1 } },
-            require('../users/roles.js').paidLookup('$_id'),
-            // Group each user once, regardless of their number of enrollments/classes.
+            ...require('../users/roles.js').learnerLookups('$_id'),
+            // Count each account once, regardless of how many courses it purchased.
             { $group: { _id: null, students: { $sum: { $cond: [learner, 1, 0] } },
                 teachers: { $sum: { $cond: [{ $eq: ['$role', 'teacher'] }, 1, 0] } } } },
         ]),
-        Class.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
         Course.countDocuments({}),
         Checkout.aggregate([
-            { $match: { status: 'paid', ready: { $ne: false } } },
+            { $match: { ...storeFilter, status: 'paid', ready: { $ne: false } } },
             // Sum the order amount after discounts once, including multi-course carts.
             { $facet: {
                 totals: [{ $group: { _id: null, revenue: { $sum: '$amount' }, orders: { $sum: 1 } } }],
@@ -52,19 +51,14 @@ exports.get = endpoint(async (req, res) => {
     const revenue = months.reduce((sum, item) => ({ total: sum.total + item.total,
         courses: sum.courses + item.courses, digital: sum.digital + item.digital, orders: sum.orders + item.orders }),
     { total: 0, courses: 0, digital: 0, orders: 0 });
-    const statusLabels = { upcoming: 'Sắp tới', active: 'Đang học', finished: 'Đã kết thúc' };
-    const classStatus = Object.entries(statusLabels).map(([key, label]) => ({ key, label,
-        value: classes.find(item => item._id === key)?.count || 0 }));
-    const other = classes.filter(item => !Object.hasOwn(statusLabels, item._id)).reduce((sum, item) => sum + item.count, 0);
-    if (other) classStatus.push({ key: 'other', label: 'Khác', value: other });
     res.set('Cache-Control', 'no-store');
     res.json({ year, timeZone, generatedAt: new Date().toISOString(),
         availableYears: [...new Set([currentYear(), year, ...(paid.years || []).map(item => item._id)
             .filter(value => Number.isInteger(value) && value >= 2000 && value <= 2100)])].sort((a, b) => b - a),
         totals: { students: people[0]?.students || 0, teachers: people[0]?.teachers || 0,
-            classes: classes.reduce((sum, item) => sum + item.count, 0), courses,
+            courses,
             revenue: paid.totals?.[0]?.revenue || 0, paidOrders: paid.totals?.[0]?.orders || 0 },
-        classStatus, revenue: { ...revenue, months, undated: { amount: paid.undated?.[0]?.amount || 0, orders: paid.undated?.[0]?.orders || 0 } },
+        revenue: { ...revenue, months, undated: { amount: paid.undated?.[0]?.amount || 0, orders: paid.undated?.[0]?.orders || 0 } },
     });
 });
 

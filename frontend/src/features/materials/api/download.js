@@ -5,7 +5,7 @@ export async function materialError(error, fallback = 'Không thể mở tài li
   if (data instanceof Blob) {
     try { data = JSON.parse(await data.text()); } catch { data = null; }
   }
-  return { message: data?.message || fallback, paymentPath: data?.code === 'TUITION_OVERDUE' ? '/student/tuition' : null };
+  return { message: data?.message || fallback };
 }
 
 export async function downloadMaterial(material) {

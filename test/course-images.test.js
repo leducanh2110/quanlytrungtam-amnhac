@@ -7,7 +7,6 @@ const path = require('path');
 const User = require('../src/modules/users/model.js');
 const Course = require('../src/modules/courses/model.js');
 const Category = require('../src/modules/courses/category.model.js');
-const Class = require('../src/modules/classes/model.js');
 const Enrollment = require('../src/modules/enrollments/model.js');
 const images = require('../src/modules/courses/images.js');
 const { errorHandler } = require('../src/middlewares/errorHandler.js');
@@ -43,7 +42,7 @@ async function serve(t) {
     return { files, request };
 }
 
-function form(fields = { title: 'Guitar cơ bản', price: 100000, onlineFormats: ['self_paced', 'group'] }, bytes = png, type = 'image/png') {
+function form(fields = { title: 'Guitar cơ bản', price: 100000, onlineFormats: ['self_paced'] }, bytes = png, type = 'image/png') {
     const body = new FormData();
     for (const [key, value] of Object.entries(fields)) body.append(key, typeof value === 'object' ? JSON.stringify(value) : String(value));
     body.append('image', new Blob([bytes], { type }), '../../untrusted-name.svg');
@@ -61,12 +60,12 @@ test('new courses require an uploaded image and cannot accept a forged image URL
 
 test('multipart creation stores its own image and preserves formats, price and category data', async t => {
     const { request, files } = await serve(t);
-    const result = await request(undefined, { body: form({ title: 'Guitar cơ bản', price: 120000, category: '', onlineFormats: ['self_paced', 'group'], image: oldImage }) });
+    const result = await request(undefined, { body: form({ title: 'Guitar cơ bản', price: 120000, category: '', onlineFormats: ['self_paced'], image: oldImage }) });
     assert.equal(result.status, 201);
     const course = await result.json();
     assert.match(course.image, /^\/uploads\/course-images\/[a-f0-9-]{36}\.png$/);
     assert.notEqual(course.image, oldImage); assert.equal(course.price, 120000);
-    assert.deepEqual(course.onlineFormats, ['self_paced', 'group']); assert.equal(course.category, null);
+    assert.deepEqual(course.onlineFormats, ['self_paced']); assert.equal(course.category, null);
     assert.equal(course.slug, 'guitar-co-ban'); assert.equal(files.size, 1);
     assert.deepEqual(files.get(location(course.image)), png);
 });
@@ -153,12 +152,11 @@ test('course deletion removes its image while refused deletion leaves it intact'
     files.set(location(oldImage), png);
     const doc = new Course({ _id: courseId, title: 'Guitar', image: oldImage });
     mock.method(Course, 'findById', () => query(doc));
-    mock.method(Class, 'countDocuments', async () => 1);
-    mock.method(Enrollment, 'countDocuments', async () => 0);
+    mock.method(Enrollment, 'countDocuments', async () => 1);
     mock.method(Course, 'findByIdAndDelete', () => query(doc));
     assert.equal((await request(`/api/courses/${courseId}`, { method: 'DELETE' })).status, 400);
     assert.ok(files.has(location(oldImage)));
-    mock.method(Class, 'countDocuments', async () => 0);
+    mock.method(Enrollment, 'countDocuments', async () => 0);
     assert.equal((await request(`/api/courses/${courseId}`, { method: 'DELETE' })).status, 200);
     assert.equal(files.size, 0);
 });

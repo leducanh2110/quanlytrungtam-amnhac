@@ -10,7 +10,7 @@ module.exports = async ({ send, evaluate, view, wait, pass, state, user, courses
     };
     await login('guest'); await view('/student/orders');
     await wait(`document.querySelector('header')?.textContent.includes('Khách') && !!document.querySelector('tbody')`);
-    assert.equal(await evaluate(`document.querySelectorAll('aside a[href="/student/lectures"],aside a[href="/student/materials"],aside a[href="/teacher/classes"]').length`), 0);
+    assert.equal(await evaluate(`document.querySelectorAll('aside a[href="/student/lectures"],aside a[href="/student/materials"],aside a[href="/teacher/materials"]').length`), 0);
     for (const route of ['/student/lectures', '/student/materials']) {
         await view(route); await wait('location.pathname === "/student/orders"');
     }
@@ -23,16 +23,9 @@ module.exports = async ({ send, evaluate, view, wait, pass, state, user, courses
     }
     pass('guest role: unpaid orders keep guest label and block learning routes on desktop/mobile');
 
-    state.tuitionBill = true;
-    await evaluate('window.dispatchEvent(new Event("focus"))');
-    await wait(`!!document.querySelector('aside a[href="/student/tuition"]')`);
-    await view('/student/tuition'); await wait('location.pathname === "/student/tuition" && !document.body.textContent.includes("Đang kiểm tra")');
-    assert.equal(await evaluate(`document.querySelector('header').textContent.includes('Khách')`), true);
-    pass('guest role: first monthly tuition remains accessible without granting learning access');
-
     await view('/student/orders'); await wait('!!document.querySelector("tbody")');
     await evaluate('window.__roleNoReload=true');
-    state.customerRole = 'student'; state.pendingOnly = false; state.paid = true; state.studentGroup = 'self';
+    state.customerRole = 'student'; state.pendingOnly = false; state.paid = true;
     await evaluate('window.dispatchEvent(new Event("focus"))');
     await wait(`document.querySelector('header')?.textContent.includes('Học viên') && !!document.querySelector('aside a[href="/student/lectures"]')`);
     assert.equal(await evaluate(`JSON.parse(localStorage.getItem('user')).role`), 'student');
@@ -45,6 +38,8 @@ module.exports = async ({ send, evaluate, view, wait, pass, state, user, courses
         assert.equal(await evaluate(`document.querySelectorAll('aside a[href="/student/lectures"]').length`), 0);
     }
     await view('/admin/users');
+    await wait(`!!document.querySelector('button[aria-controls="user-group-guests"]')`);
+    await evaluate(`document.querySelector('button[aria-controls="user-group-guests"]').click()`);
     await wait(`document.querySelector('section[aria-label="Danh sách Khách"]')?.textContent.includes('Khách mới')`);
     await evaluate(`document.querySelector('button[aria-label="Sửa người dùng Khách mới"]').click()`);
     await wait(`!!document.querySelector('[role=dialog] select')`);

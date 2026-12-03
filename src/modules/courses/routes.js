@@ -8,6 +8,7 @@ const courseImageUpload = require('./image-upload.js');
 
 // Lấy danh sách khóa học
 router.get('/', courseFilterRules, handleValidation, courseController.getAllCourses);
+router.get('/manage', protect, adminOnly, courseFilterRules, handleValidation, courseController.getAllCourses);
 
 // Chi tiết khóa học (public)
 router.get('/:id', param('id').isString().bail().isLength({ min: 1, max: 250 }).matches(/^[a-z0-9-]+$/i), handleValidation, courseController.getCourseById);

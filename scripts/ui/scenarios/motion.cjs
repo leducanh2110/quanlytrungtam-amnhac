@@ -53,13 +53,7 @@ module.exports = async function ({ send, evaluate, view, wait, click, clickLabel
     await wait(`new DOMMatrixReadOnly(getComputedStyle(document.querySelector(${JSON.stringify(button)})).transform).a < 1`);
     assert.equal(await evaluate('!!document.querySelector("[role=dialog]")'), false, 'Press feedback does not execute actions early');
     await send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...await point(button) });
-    await wait('document.activeElement?.getAttribute("role") === "dialog"');
-    assert.equal(await evaluate('document.querySelector("[data-modal-layer]").parentElement === document.body'), true);
-    assert.equal(await evaluate('document.querySelector("[role=dialog] button[type=submit]").disabled'), true);
-    await hover('[role=dialog] button[type=submit]');
-    assert.equal(await evaluate('getComputedStyle(document.querySelector("[role=dialog] button[type=submit]")).transform'), 'none');
-    await screenshot('motion-course-dialog'); await closeTopModal(); await wait('!document.querySelector("[role=dialog]")');
-    assert.equal(await evaluate('document.activeElement.textContent.trim()'), 'Thêm vào giỏ hàng');
+    await wait('document.body.textContent.includes("Đã trong giỏ")');
 
     await view('/login'); await settle();
     await fill('input[type=email]', 'motion@example.test'); await fill('input[type=password]', 'motion-password');
@@ -72,7 +66,7 @@ module.exports = async function ({ send, evaluate, view, wait, click, clickLabel
     await wait('location.search.includes("categories")');
     assert.equal(await evaluate('window.motionSurface === document.querySelector("[data-page-transition]")'), true);
     assert.equal(await evaluate('document.querySelector("[data-page-transition]").getAnimations().length'), 0, 'Changing tabs/query must not animate or remount the page surface');
-    await link('aside a[href="/admin/classes"]'); await wait('location.pathname === "/admin/classes" && !!document.querySelector("h1")');
+    await link('aside a[href="/admin/users"]'); await wait('location.pathname === "/admin/users" && !!document.querySelector("h1")');
     assert.equal(await evaluate('window.motionSidebar === document.querySelector("aside")'), true, 'Dashboard sidebar stays mounted');
     await settle(); await screenshot('motion-dashboard-desktop');
     await clickLabel('Mở menu tài khoản'); await click('Đăng xuất');
@@ -89,9 +83,7 @@ module.exports = async function ({ send, evaluate, view, wait, click, clickLabel
     assert.equal(await evaluate('document.querySelector("[data-page-transition]").getAnimations().length'), 0);
     await hover('.interactive-card .motion-button');
     assert.equal(await evaluate('getComputedStyle(document.querySelector(".interactive-card .motion-button")).transform'), 'none');
-    await click('Thêm vào giỏ hàng'); await wait('!!document.querySelector("[role=dialog]")');
-    assert.equal(await evaluate('getComputedStyle(document.querySelector("[role=dialog]")).animationName'), 'none');
-    await wait('document.activeElement?.getAttribute("role") === "dialog"'); await closeTopModal();
+    await click('Thêm vào giỏ hàng'); await wait('document.body.textContent.includes("Đã trong giỏ")');
     await media('no-preference');
 
     for (const width of [768, 390, 320]) {
@@ -104,7 +96,7 @@ module.exports = async function ({ send, evaluate, view, wait, click, clickLabel
             await wait('location.pathname === "/tabs" && !document.querySelector("#public-mobile-nav")'); await settle();
         }
         await screenshot(`motion-public-${width}`);
-        await authenticate('teacher'); await view('/teacher/classes'); await wait('document.querySelector("main").textContent.includes("Lớp Guitar tại trung tâm")'); await settle();
+        await authenticate('teacher'); await view('/teacher/materials'); await wait('document.querySelector("main").textContent.includes("Kho tài liệu")'); await settle();
         assert.ok(await evaluate('document.documentElement.scrollWidth <= innerWidth'));
         await evaluate('localStorage.removeItem("token");localStorage.removeItem("user")');
     }

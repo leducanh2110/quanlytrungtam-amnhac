@@ -29,7 +29,6 @@ const access = async (req, res) => {
         res.status(403).json({ message: 'Vui lòng thanh toán và kích hoạt khóa học trước.' }); return null;
     }
     const course = await Course.findById(enrollment.course).select('title +lessons');
-    if (!await require('../tuition/access.js').enrollmentAccess(req, res, enrollment)) return null;
     if (!course) { res.status(404).json({ message: 'Khóa học không còn tồn tại.' }); return null; }
     return { enrollment, course };
 };
@@ -51,9 +50,7 @@ exports.getAllProgress = endpoint(async (req, res) => {
         .populate('course', 'title +lessons').sort({ updatedAt: -1 });
     const documents = await Progress.find({ student: req.user.id });
     const byEnrollment = new Map(documents.map(doc => [String(doc.enrollment), doc]));
-    const live = enrollments.some(item => require('../tuition/access.js').types.includes(item.enrollmentType));
-    const debts = live ? await require('../tuition/access.js').debts(req.user.id) : [];
-    const items = enrollments.filter(item => item.course && !require('../tuition/access.js').blocked(item, debts))
+    const items = enrollments.filter(item => item.course)
         .map(item => summarize(byEnrollment.get(String(item._id)), item, item.course));
     items.sort((a, b) => new Date(b.lastAccessedAt || 0) - new Date(a.lastAccessedAt || 0));
     res.json(items);

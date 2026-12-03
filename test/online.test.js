@@ -4,8 +4,6 @@ const mongoose = require('mongoose');
 const Checkout = require('../src/modules/payments/checkout.model.js');
 const Enrollment = require('../src/modules/enrollments/model.js');
 const Course = require('../src/modules/courses/model.js');
-const Class = require('../src/modules/classes/model.js');
-const Consultation = require('../src/modules/enrollments/consultation.model.js');
 const User = require('../src/modules/users/model.js');
 const controller = require('../src/modules/enrollments/online.controller.js');
 const payments = require('../src/modules/payments/service.js');
@@ -17,6 +15,7 @@ const originalEnv = { ...process.env };
 beforeEach(() => {
     require('./helpers/payment-journal.cjs').install(mock);
     process.env.SEPAY_WEBHOOK_API_KEY = 'test-secret';
+    process.env.SEPAY_BIDV_VA = '96247TESTONLY';
     mock.method(require('../src/modules/payments/preparation.js'), 'prepare', async order => {
         order.ready = true; if (order.amount === 0) { order.status = 'paid'; order.paidAt = new Date(); } return order;
     });
@@ -27,7 +26,7 @@ const response = () => ({ statusCode: 200, status(value) { this.statusCode = val
 const next = error => { throw error; };
 const request = overrides => ({
     get: () => 'Apikey test-secret',
-    body: { id: 123, transferType: 'in', transferAmount: 100000, accountNumber: '012345', content: `payment ${reference}` },
+    body: { id: 123, transferType: 'in', transferAmount: 100000, accountNumber: '012345', gateway: 'BIDV', subAccount: '96247TESTONLY', content: `payment ${reference}` },
     ...overrides,
 });
 const order = overrides => ({ _id: id(), enrollment: id(), reference, amount: 100000,
@@ -54,11 +53,15 @@ test('outgoing transfers cannot pay an order', async () => {
 });
 
 for (const [name, change] of [
-    ['wrong amount', { amount: 99999 }], ['wrong bank account', { accountNumber: '999999' }],
+    ['wrong amount', { transferAmount: 99999 }],
+    ['wrong VA', { subAccount: '96247OTHERFIXTURE' }],
+    ['missing VA', { subAccount: null, accountNumber: '96247TESTONLY' }],
+    ['wrong bank', { gateway: 'MBBank' }],
 ]) test(`webhook ignores ${name}`, async () => {
-    mock.method(Checkout, 'findOne', async () => order(change));
+    mock.method(Checkout, 'findOne', async () => order());
     const update = mock.method(Checkout, 'findOneAndUpdate', () => { throw new Error('should not mark paid'); });
-    const res = response(); await controller.webhook(request(), res, next);
+    const req = request(); Object.assign(req.body, change);
+    const res = response(); await controller.webhook(req, res, next);
     assert.deepEqual(res.data, { success: true }); assert.equal(update.mock.callCount(), 0);
 });
 
@@ -67,10 +70,12 @@ test('matching payment is recorded atomically and grants enrollment once', async
     mock.method(Checkout, 'findOne', async () => pending);
     const update = mock.method(Checkout, 'findOneAndUpdate', async (filter, change) => {
         assert.equal(filter.status, 'pending'); assert.equal(change.$set.transactionId, '123');
+        assert.equal(change.$set.accountNumber, '96247TESTONLY'); assert.equal(change.$set.bank, 'BIDV');
         return { ...pending, ...change.$set };
     });
     const fulfill = mock.method(payments, 'fulfill', async paid => assert.equal(paid.status, 'paid'));
     const res = response(); await controller.webhook(request(), res, next);
+    await controller.webhook(request(), response(), next);
     assert.deepEqual(res.data, { success: true }); assert.equal(update.mock.callCount(), 1); assert.equal(fulfill.mock.callCount(), 1);
 });
 test('a matching late transfer is acknowledged durably but cannot pay a cancelled order', async () => {
@@ -107,12 +112,6 @@ test('ambiguous transfer memos cannot pay two orders', async () => {
     assert.deepEqual(res.data, { success: true }); assert.equal(lookup.mock.callCount(), 0);
 });
 
-test('group checkout is blocked until admin assigns a class', async () => {
-    mock.method(Enrollment, 'findOne', async () => ({ enrollmentType: 'online_group', status: 'pending' }));
-    const res = response();
-    await controller.checkout({ params: { id: id() }, user: { id: id() } }, res, next);
-    assert.equal(res.statusCode, 409);
-});
 
 test('activation is restricted to the buyer and confirmed payment', async () => {
     const student = id();
@@ -124,15 +123,14 @@ test('activation is restricted to the buyer and confirmed payment', async () => 
     assert.equal(res.statusCode, 400);
 });
 
-test('paid but unactivated enrollment cannot read lessons or meeting links', async () => {
+test('paid but unactivated enrollment cannot read lessons', async () => {
     mock.method(Enrollment, 'findOne', async () => ({ status: 'confirmed' }));
     const res = response(); await controller.content({ params: { id: id() }, user: { id: id() } }, res, next);
     assert.equal(res.statusCode, 403);
 });
 
-test('private URLs are excluded from public course and class query defaults', () => {
+test('private URLs are excluded from public course query defaults', () => {
     assert.equal(Course.schema.path('lessons').options.select, false);
-    assert.equal(Class.schema.path('meetingUrl').options.select, false);
     assert.equal(Enrollment.schema.path('accessCode').options.select, false);
     const result = payments.serializeCheckout(order({ accessCode: 'secret' }));
     assert.equal(Object.hasOwn(result, 'accessCode'), false);
@@ -145,25 +143,7 @@ test('unsafe lesson links and fractional VND prices fail validation', () => {
     assert.ok(error.errors.price); assert.ok(error.errors['lessons.0.videoUrl']);
 });
 
-test('students cannot send messages to another buyers conversation', async () => {
-    const student = id();
-    mock.method(Consultation, 'findOneAndUpdate', async filter => {
-        assert.equal(filter.student, student); return null;
-    });
-    const res = response(); await controller.message({ params: { id: id() }, user: { id: student, role: 'student' }, body: { text: 'Hello' } }, res, next);
-    assert.equal(res.statusCode, 404);
-});
 
-test('admin cannot assign a full online class', async () => {
-    const course = id(), enrollment = id();
-    mock.method(Consultation, 'findById', async () => ({ enrollment, course, student: id() }));
-    mock.method(Enrollment, 'findOneAndUpdate', async () => ({ enrollmentType: 'online_group', status: 'pending' }));
-    mock.method(Enrollment, 'updateOne', async () => {});
-    mock.method(Class, 'findById', async () => ({ _id: id(), course, mode: 'online', teacher: id(), maxStudents: 10, students: [], status: 'active' }));
-    mock.method(Class, 'updateOne', async () => ({ modifiedCount: 0 }));
-    const res = response(); await controller.assign({ params: { id: id() }, body: { classId: id() } }, res, next);
-    assert.equal(res.statusCode, 409);
-});
 
 test('email failure preserves paid status and schedules durable retry; retry sends same code', async () => {
     process.env.SMTP_HOST = 'smtp.example'; process.env.SMTP_FROM = 'center@example.com'; process.env.APP_URL = 'https://center.example';
@@ -189,20 +169,6 @@ test('email failure preserves paid status and schedules durable retry; retry sen
     assert.ok(updates.at(-1).$set.emailSentAt instanceof Date);
 });
 
-test('group enrollment opens a consultation and canonicalizes repeated course ids', async () => {
-    const courseId = id(), student = id(), created = [];
-    mock.method(Course, 'findById', async () => ({ _id: courseId, onlineFormats: ['group'] }));
-    mock.method(Enrollment, 'findOneAndUpdate', async (filter, update) => ({ _id: filter._id, ...update.$setOnInsert }));
-    mock.method(Consultation, 'updateOne', async (filter, update) => { created.push(update.$setOnInsert); });
-    const results = [];
-    for (const value of [courseId, courseId.toUpperCase()]) {
-        const res = response();
-        await controller.request({ body: { courseId: value, format: 'group', message: 'Evenings please' }, user: { id: student, role: 'student' } }, res, next);
-        assert.equal(res.statusCode, 201); results.push(res.data._id);
-    }
-    assert.equal(results[0], results[1]);
-    assert.equal(created[0].messages[0].text, 'Evenings please');
-});
 
 test('checkout snapshots server price and ignores a client-supplied amount', async () => {
     mock.method(require('../src/modules/payments/claims.js'), 'claim', async () => true);
@@ -238,33 +204,9 @@ test('reopening an existing QR keeps its original price', async () => {
     assert.equal(res.data.amount, 100000); assert.equal(lookup.mock.callCount(), 0);
 });
 
-test('admin assigns a group class without pretending payment has been made', async () => {
-    mock.method(require('../src/modules/tuition/model.js'), 'updateMany', async () => ({}));
-    const course = id(), cls = id(), student = id();
-    let savedEnrollment, savedThread;
-    const enrollment = { _id: id(), status: 'pending', enrollmentType: 'online_group', save: async function () { savedEnrollment = this; } };
-    mock.method(Consultation, 'findById', async () => ({ enrollment: enrollment._id, course, student, save: async function () { savedThread = this; } }));
-    mock.method(Enrollment, 'findOneAndUpdate', async () => enrollment);
-    const release = mock.method(Enrollment, 'updateOne', async () => {});
-    mock.method(Class, 'findById', async () => ({ _id: cls, course, mode: 'online', teacher: id(), status: 'active', students: [], maxStudents: 10 }));
-    mock.method(Class, 'updateOne', async () => ({ modifiedCount: 1 }));
-    const res = response(); await controller.assign({ params: { id: id() }, body: { classId: cls } }, res, next);
-    assert.equal(res.statusCode, 200); assert.equal(savedEnrollment.classId, cls);
-    assert.equal(savedEnrollment.status, 'pending'); assert.equal(savedThread.status, 'assigned');
-    assert.equal(release.mock.callCount(), 1);
-});
 
 test('database indexes enforce one order per enrollment and one use per transaction', () => {
     const indexes = Checkout.schema.indexes();
     assert.ok(indexes.some(([keys, options]) => keys.enrollment === 1 && options.unique));
     assert.ok(indexes.some(([keys, options]) => keys.transactionId === 1 && options.unique && options.partialFilterExpression));
-});
-
-test('reserved online class membership cannot bypass activation', async () => {
-    const requireClassAccess = require('../src/modules/classes/access.js');
-    mock.method(Class, 'findById', async () => ({ _id: id(), mode: 'online', teacher: 'teacher', students: ['student'] }));
-    mock.method(Enrollment, 'exists', async () => null);
-    const res = response();
-    assert.equal(await requireClassAccess({ user: { id: 'student', role: 'student' } }, res, id()), null);
-    assert.equal(res.statusCode, 403);
 });

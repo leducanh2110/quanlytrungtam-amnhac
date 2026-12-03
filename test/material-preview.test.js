@@ -7,7 +7,7 @@ const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const Material = require('../src/modules/materials/model.js');
 const User = require('../src/modules/users/model.js');
-const access = require('../src/modules/tuition/access.js');
+const access = require('../src/modules/enrollments/access.js');
 const { errorHandler } = require('../src/middlewares/errorHandler.js');
 const id = '1'.repeat(24), course = '2'.repeat(24);
 const query = data => ({ select() { return this; }, populate() { return this; }, then(resolve, reject) { return Promise.resolve(data).then(resolve, reject); } });

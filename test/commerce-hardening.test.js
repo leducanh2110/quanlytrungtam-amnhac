@@ -5,8 +5,6 @@ const os = require('node:os');
 const path = require('node:path');
 const Enrollment = require('../src/modules/enrollments/model.js');
 const Course = require('../src/modules/courses/model.js');
-const Class = require('../src/modules/classes/model.js');
-const Fee = require('../src/modules/tuition/model.js');
 const Material = require('../src/modules/materials/model.js');
 const ids = { student: '1'.repeat(24), course: '2'.repeat(24), enrollment: '3'.repeat(24) };
 const query = data => ({ select() { return this; }, populate() { return this; }, sort() { return this; }, lean: async () => data,
@@ -18,23 +16,12 @@ afterEach(() => { mock.restoreAll(); process.env = { ...originalEnv }; });
 test('A01: legacy content never exposes self-paced URLs to live enrollments', async () => {
     mock.method(Enrollment, 'findOne', () => query({ _id: ids.enrollment, student: ids.student, course: ids.course,
         enrollmentType: 'online_1v1', status: 'confirmed', activatedAt: new Date() }));
-    mock.method(Fee, 'find', () => query([]));
     const courseRead = mock.method(Course, 'findById', () => query({ title: 'Private', lessons: [{ videoUrl: 'https://example.invalid/private.mp4' }] }));
     const res = response();
     await require('../src/modules/enrollments/online.controller.js').content({ user: { id: ids.student, role: 'student' }, params: { id: ids.enrollment } }, res, error => { throw error; });
     assert.equal(res.code, 403); assert.equal(courseRead.mock.callCount(), 0);
 });
 
-test('A02: an own tuition bill enables payment without enabling unpaid lessons or materials', async () => {
-    mock.method(Enrollment, 'find', () => query([])); mock.method(Class, 'exists', async () => null);
-    mock.method(Fee, 'exists', async filter => { assert.equal(filter.student, ids.student); return { _id: ids.enrollment }; });
-    const flags = await require('../src/modules/enrollments/access.js').get(ids.student);
-    assert.equal(flags.canPayTuition, true); assert.equal(flags.hasEnrollment, false);
-    assert.equal(flags.hasSelfPaced, false); assert.equal(flags.hasLiveLearning, false);
-    const { studentNavigation } = await import('../frontend/src/features/auth/studentNavigation.js');
-    const links = studentNavigation(flags).map(item => item.to);
-    assert.ok(links.includes('/student/tuition')); assert.ok(!links.includes('/student/materials')); assert.ok(!links.includes('/student/lectures'));
-});
 
 test('A01: live enrollments cannot write progress for self-paced lessons', async () => {
     mock.method(Enrollment, 'findOne', () => query({ _id: ids.enrollment, student: ids.student, course: ids.course,

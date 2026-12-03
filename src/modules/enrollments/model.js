@@ -18,43 +18,16 @@ const enrollmentSchema = new mongoose.Schema({
     },
     enrollmentType: {
         type: String,
-        enum: ['online', 'online_self_paced', 'online_1v1', 'online_group', 'offline_class', 'offline_1v1'],
+        enum: ['online_self_paced'],
         required: true,
-        default: 'online'
-    },
-    // Trỏ tới Lớp nếu chọn Học theo nhóm offline
-    classId: {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: 'Class',
-        default: null
-    },
-    // Trỏ tới Giảng viên nếu chọn Học kèm 1v1 offline
-    teacherId: {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: 'User',
-        default: null
-    },
-    // Thời gian học yêu cầu (chỉ dùng cho 1v1)
-    preferredTime: {
-        type: String,
-        default: ''
-    },
-    // Ảnh chụp minh chứng thanh toán
-    paymentProof: {
-        type: String,
-        default: null
-    },
-    // Lý do từ chối (nếu có)
-    rejectionReason: {
-        type: String,
-        default: ''
+        default: 'online_self_paced'
     },
     accessCode: { type: String, select: false },
     activatedAt: Date,
     paymentOrder: { type: mongoose.Schema.Types.ObjectId, ref: 'Checkout' },
     paymentLockUntil: Date,
-    classAssignmentLockUntil: { type: Date, select: false },
     enrolledAt: { type: Date, default: Date.now }
 }, { timestamps: true });
+
 
 module.exports = mongoose.model('Enrollment', enrollmentSchema);

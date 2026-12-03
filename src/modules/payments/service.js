@@ -1,14 +1,16 @@
+const { isStoreOrder, storeFilter } = require('./order-kinds.js');
 const crypto = require('crypto');
 const tabPurchases = require('../tabs/purchases.js');
 const Checkout = require('./checkout.model.js');
 const Enrollment = require('../enrollments/model.js');
 const User = require('../users/model.js');
 const Course = require('../courses/model.js');
+const { destination } = require('./bank.js');
 
 const code = () => `GC${crypto.randomBytes(10).toString('hex').toUpperCase()}`;
 const paymentConfig = () => {
     const groups = [
-        { name: 'SePay', keys: ['SEPAY_ACCOUNT_NUMBER', 'SEPAY_BANK', 'SEPAY_WEBHOOK_API_KEY'] },
+        { name: 'SePay', keys: ['SEPAY_BIDV_VA', 'SEPAY_WEBHOOK_API_KEY'] },
         { name: 'gửi email', keys: require('../../shared/mail/config.js').requiredNames() },
         { name: 'địa chỉ website', keys: ['APP_URL'] },
     ];
@@ -23,43 +25,41 @@ const paymentConfig = () => {
         error.expose = true;
         throw error;
     }
-    const config = {
-        accountNumber: process.env.SEPAY_ACCOUNT_NUMBER,
-        bank: process.env.SEPAY_BANK,
-        accountName: process.env.SEPAY_ACCOUNT_NAME || '',
-    };
+    const config = destination();
+    if (!config) throw Object.assign(new Error('SEPAY_BIDV_VA must be an official BIDV Personal virtual account.'), { status: 503, expose: true });
     return config;
 };
 
-const serializeCheckout = order => ({
-    _id: order._id, enrollment: order.enrollment || order.cancelledEnrollment, amount: order.amount,
-    originalAmount: order.originalAmount ?? order.amount, discountAmount: order.discountAmount || 0,
-    couponCode: order.couponCode,
-    kind: order.kind, enrollments: order.enrollments,
-    ready: order.ready !== false,
-    lineItems: order.lineItems?.length ? order.lineItems : order.kind === 'digital' ? tabPurchases.publicItems(order) : order.lineItems,
-    reference: order.reference, status: require('./expiry.js').expired(order) ? 'cancelled' : order.status, paidAt: order.paidAt,
-    cancelledAt: order.cancelledAt, cancellationReason: order.cancellationReason,
-    emailSentAt: order.emailSentAt, accountNumber: order.accountNumber,
-    emailDeliveryState: order.emailDeliveryState, emailWarnings: order.emailWarnings,
-    bank: order.bank, accountName: order.accountName,
-    expiresAt: require('./expiry.js').deadline(order),
-    paymentState: order.ready === false ? 'preparing' : order.status === 'paid' ? 'paid' : order.status === 'cancelled' || require('./expiry.js').expired(order) ? 'cancelled' : 'pending',
-    qrUrl: order.ready !== false && !order.preparationAbandonedAt && order.status === 'pending' && order.amount > 0 && !require('./expiry.js').expired(order)
-        ? `https://vietqr.app/img?${new URLSearchParams({ acc: order.accountNumber,
-            bank: order.bank, amount: String(order.amount), des: order.reference })}` : null,
-});
+const serializeCheckout = order => {
+    const expiry = require('./expiry.js');
+    const expired = expiry.expired(order);
+    const payable = isStoreOrder(order) && order.ready !== false && !order.preparationAbandonedAt
+        && order.status === 'pending' && order.amount > 0 && !expired;
+    // Keep existing pending orders payable to the current VA and preserve paid history.
+    const recipient = payable ? destination() : order.status === 'pending' ? null : order;
+    return {
+        _id: order._id, enrollment: order.enrollment || order.cancelledEnrollment, amount: order.amount,
+        originalAmount: order.originalAmount ?? order.amount, discountAmount: order.discountAmount || 0,
+        couponCode: order.couponCode,
+        kind: order.kind, enrollments: order.enrollments,
+        ready: order.ready !== false,
+        lineItems: order.lineItems?.length ? order.lineItems : order.kind === 'digital' ? tabPurchases.publicItems(order) : order.lineItems,
+        reference: order.reference, status: expired ? 'cancelled' : order.status, paidAt: order.paidAt,
+        cancelledAt: order.cancelledAt, cancellationReason: order.cancellationReason,
+        emailSentAt: order.emailSentAt, accountNumber: recipient?.accountNumber,
+        emailDeliveryState: order.emailDeliveryState, emailWarnings: order.emailWarnings,
+        bank: recipient?.bank, accountName: recipient?.accountName,
+        expiresAt: expiry.deadline(order),
+        paymentState: order.ready === false ? 'preparing' : order.status === 'paid' ? 'paid' : order.status === 'cancelled' || expired ? 'cancelled' : 'pending',
+        qrUrl: payable && recipient ? `https://vietqr.app/img?${new URLSearchParams({ acc: recipient.accountNumber,
+            bank: recipient.bank, amount: String(order.amount), des: order.reference })}` : null,
+    };
+};
 
 // Safe to replay after a crash between recording payment and granting access.
 const fulfill = async order => {
+    if (!isStoreOrder(order)) return;
     if (order.status === 'paid') await require('./coupons.js').commit(order);
-    if (order.kind === 'tuition') {
-        if (order.status === 'paid') {
-            await require('../tuition/service.js').fulfill(order);
-            await require('../users/roles.js').promote(order.student, order.paidAt);
-        }
-        return;
-    }
     if (order.kind === 'digital') return;
     if (order.status !== 'paid') return;
     if (order.kind === 'cart') {
@@ -67,9 +67,9 @@ const fulfill = async order => {
         if (order.enrollments.length) await require('../users/roles.js').promote(order.student, order.paidAt);
         return;
     }
-    await Enrollment.updateOne({ _id: order.enrollment, status: { $ne: 'cancelled' } },
+    await Enrollment.updateOne({ _id: order.enrollment, enrollmentType: 'online_self_paced', status: { $ne: 'cancelled' } },
         { $set: { status: 'confirmed' } });
-    await Enrollment.updateOne({ _id: order.enrollment, accessCode: { $exists: false } },
+    await Enrollment.updateOne({ _id: order.enrollment, enrollmentType: 'online_self_paced', status: 'confirmed', accessCode: { $exists: false } },
         { $set: { accessCode: code() } });
     await require('../users/roles.js').promote(order.student, order.paidAt);
 };
@@ -77,17 +77,7 @@ const fulfill = async order => {
 const sendMail = require('../../shared/mail/transport.js').send;
 const buildMail = async order => {
         let mail;
-        if (order.kind === 'tuition') {
-            await fulfill(order);
-            const fee = await require('../tuition/model.js').findById(order.tuition);
-            const user = await User.findById(order.student);
-            if (!fee || !user) throw new Error('Tuition recipient unavailable');
-            mail = { from: process.env.SMTP_FROM, to: user.email,
-                messageId: `<tuition-receipt-${order._id}@guitar-center.local>`,
-                subject: `Đã nhận học phí ${fee.period}: ${fee.courseTitle}`,
-                text: `Xin chào ${user.name},\n\nĐã xác nhận học phí ${fee.period}.\n${fee.title}\nKhóa học: ${fee.courseTitle}\nLớp: ${fee.className}\nSố tiền: ${order.amount.toLocaleString('vi-VN')}đ\nMã đơn: ${order.reference}\n\nXem học phí và quyền học: ${process.env.APP_URL?.replace(/\/$/, '')}/student/tuition\nQuyền học tự mở lại khi không còn khoản học phí quá hạn. Không cần nhập lại mã khóa học cho học phí tháng.`,
-            };
-        } else if (order.kind === 'digital') {
+        if (order.kind === 'digital') {
             if (!order.customerEmail) throw new Error('Delivery unavailable');
             const bundle = await tabPurchases.emailBundle(order);
             await Checkout.updateOne({ _id: order._id }, { $set: { emailWarnings: bundle.warnings || [] } });
@@ -143,7 +133,7 @@ const runMaintenance = async (stopping = () => false) => {
                 if (stopping()) break;
                 try { await job(); } catch { console.error('Payment maintenance deferred; durable state retained.'); }
             }
-            const orders = await Checkout.find({ status: 'paid', emailSentAt: null, emailDeliveryState: { $ne: 'uncertain' },
+            const orders = await Checkout.find({ ...storeFilter, status: 'paid', emailSentAt: null, emailDeliveryState: { $ne: 'uncertain' },
                 $or: [{ emailNextAttemptAt: null }, { emailNextAttemptAt: { $lte: new Date() } }] }).limit(10).select('_id');
             for (const order of orders) { if (stopping()) break; await deliverEmail(order._id); }
             return { completed: true };

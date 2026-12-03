@@ -8,13 +8,23 @@ const payments = require('../src/modules/payments/service.js');
 const q = data => ({ select() { return this; }, then(a, b) { return Promise.resolve(data).then(a, b); } });
 const id = 'a'.repeat(24), owner = 'b'.repeat(24), other = 'c'.repeat(24);
 afterEach(() => mock.restoreAll());
-test('new payable orders cancel after 30 minutes; paid orders stay paid and legacy deadlines are derived without resetting them', async () => {
+test('new payable orders expire in 30 minutes and pending legacy orders render the BIDV VA without changing the invoice', async t => {
+    const previous = process.env.SEPAY_BIDV_VA;
+    t.after(() => { if (previous === undefined) delete process.env.SEPAY_BIDV_VA; else process.env.SEPAY_BIDV_VA = previous; });
+    process.env.SEPAY_BIDV_VA = '96247TESTONLY';
     const order = new Checkout({ kind: 'course', student: owner, enrollment: other, amount: 1000, reference: 'fixture', bank: 'Fixture', accountNumber: 'fixture' });
     await order.validate(); assert.ok(Math.abs(order.expiresAt.getTime() - Date.now() - 1800000) < 2000);
     const past = { ...order.toObject(), status: 'pending', expiresAt: new Date(Date.now() - 1000) };
     assert.equal(payments.serializeCheckout(past).paymentState, 'cancelled'); assert.equal(payments.serializeCheckout(past).qrUrl, null);
-    assert.equal(payments.serializeCheckout({ ...past, status: 'paid' }).paymentState, 'paid');
-    assert.match(payments.serializeCheckout({ ...past, expiresAt: undefined }).qrUrl, /^https:/);
+    const paid = payments.serializeCheckout({ ...past, status: 'paid' });
+    assert.equal(paid.paymentState, 'paid'); assert.equal(paid.accountNumber, 'fixture');
+    const pending = payments.serializeCheckout({ ...past, expiresAt: undefined });
+    assert.equal(pending._id, past._id); assert.equal(pending.reference, past.reference);
+    assert.equal(pending.amount, past.amount); assert.equal(pending.accountNumber, '96247TESTONLY');
+    assert.deepEqual(Object.fromEntries(new URL(pending.qrUrl).searchParams), { acc: '96247TESTONLY', bank: 'BIDV', amount: '1000', des: past.reference });
+    delete process.env.SEPAY_BIDV_VA;
+    const unavailable = payments.serializeCheckout({ ...past, expiresAt: undefined });
+    assert.equal(unavailable.qrUrl, null); assert.equal(unavailable.accountNumber, undefined);
     assert.equal(payments.serializeCheckout({ ...past, expiresAt: undefined, createdAt: new Date(Date.now() - 1800001) }).paymentState, 'cancelled');
 });
 test('the compatibility renewal endpoint enforces ownership and cannot revive a cancelled invoice', async t => {

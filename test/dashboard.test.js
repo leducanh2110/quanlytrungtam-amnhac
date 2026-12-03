@@ -3,7 +3,6 @@ const assert = require('node:assert/strict');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const User = require('../src/modules/users/model.js');
-const Class = require('../src/modules/classes/model.js');
 const Course = require('../src/modules/courses/model.js');
 const Checkout = require('../src/modules/payments/checkout.model.js');
 const { yearRange } = require('../src/modules/dashboard/controller.js');
@@ -18,9 +17,8 @@ async function serve(t) {
     t.after(() => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); }));
     return (query = '', role = 'admin') => fetch(`http://127.0.0.1:${server.address().port}/api/dashboard${query}`, { headers: role ? { Authorization: `Bearer ${role}` } : {} });
 }
-function stats({ people = [{ students: 3, teachers: 2 }], classes = [{ _id: 'active', count: 2 }, { _id: 'upcoming', count: 1 }], courses = 4, paid = {} } = {}) {
+function stats({ people = [{ students: 3, teachers: 2 }], courses = 4, paid = {} } = {}) {
     mock.method(User, 'aggregate', async () => people);
-    mock.method(Class, 'aggregate', async () => classes);
     mock.method(Course, 'countDocuments', async filter => { assert.deepEqual(filter, {}); return courses; });
     mock.method(Checkout, 'aggregate', async () => [paid]);
 }
@@ -49,7 +47,7 @@ test('calendar boundaries use Vietnam time across January and leap years', () =>
 test('revenue counts paid, finalized order amounts once and groups by paid date rather than enrollment or current prices', async t => {
     stats();
     mock.method(Checkout, 'aggregate', async pipeline => {
-        assert.deepEqual(pipeline[0], { $match: { status: 'paid', ready: { $ne: false } } });
+        assert.deepEqual(pipeline[0], { $match: { kind: { $in: ['course', 'cart', 'digital', null] }, status: 'paid', ready: { $ne: false } } });
         assert.equal(pipeline.some(stage => stage.$unwind), false);
         const facet = pipeline[1].$facet;
         assert.equal(facet.totals[0].$group.revenue.$sum, '$amount');
@@ -76,7 +74,7 @@ test('revenue counts paid, finalized order amounts once and groups by paid date 
     assert.equal(data.timeZone, 'Asia/Ho_Chi_Minh'); assert.ok(Date.parse(data.generatedAt));
     assert.doesNotMatch(JSON.stringify(data), /email|reference|accountNumber|guestToken|accessCode/);
 });
-test('learner totals use confirmed course payments with no duplicate users', async t => {
+test('learner totals use confirmed payments with no duplicate users', async t => {
     stats();
     mock.method(User, 'aggregate', async pipeline => {
         assert.deepEqual(pipeline[0].$match.role.$in, ['guest', 'student', 'teacher']);
@@ -91,21 +89,15 @@ test('learner totals use confirmed course payments with no duplicate users', asy
         return [{ students: 3, teachers: 2 }];
     });
     const request = await serve(t); const data = await (await request('?year=2026')).json();
-    assert.deepEqual(data.totals, { students: 3, teachers: 2, classes: 3, courses: 4, revenue: 0, paidOrders: 0 });
-    assert.deepEqual(data.classStatus.map(item => item.value), [1, 2, 0]);
+    assert.deepEqual(data.totals, { students: 3, teachers: 2, courses: 4, revenue: 0, paidOrders: 0 });
 });
 test('an empty database yields zero counts and a complete twelve-month series', async t => {
-    stats({ people: [], classes: [], courses: 0 });
+    stats({ people: [], courses: 0 });
     const request = await serve(t); const data = await (await request()).json();
     assert.ok(Object.values(data.totals).every(value => value === 0));
     assert.ok(data.revenue.months.every(row => row.total === 0 && row.orders === 0));
     assert.equal(data.revenue.months.length, 12);
     assert.equal(data.year, Number(new Intl.DateTimeFormat('en', { year: 'numeric', timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date())));
-});
-test('unexpected class statuses still contribute to total classes and the chart', async t => {
-    stats({ classes: [{ _id: null, count: 2 }] });
-    const request = await serve(t); const data = await (await request('?year=2026')).json();
-    assert.equal(data.totals.classes, 2); assert.equal(data.classStatus.at(-1).key, 'other'); assert.equal(data.classStatus.at(-1).value, 2);
 });
 test('database failures return an error instead of presenting zero statistics', async t => {
     stats(); mock.method(Checkout, 'aggregate', async () => { throw new Error('Database unavailable'); });

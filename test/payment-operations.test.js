@@ -9,7 +9,7 @@ const Checkout = require('../src/modules/payments/checkout.model.js');
 const payments = require('../src/modules/payments/service.js');
 const originalEnv = { ...process.env };
 afterEach(() => { mock.restoreAll(); process.env = { ...originalEnv }; });
-const query = value => ({ select() { return this; }, sort() { return this; }, skip() { return this; }, limit() { return this; }, lean: async () => value });
+const query = value => ({ select() { return this; }, sort() { return this; }, skip() { return this; }, limit() { return this; }, populate() { return this; }, lean: async () => value });
 async function serve(t) {
     process.env.NODE_ENV = 'production';
     mock.method(jwt, 'verify', value => ({ id: value }));

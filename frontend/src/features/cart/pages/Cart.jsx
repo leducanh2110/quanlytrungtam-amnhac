@@ -132,11 +132,9 @@ export default function Cart() {
             <span className="sr-only">Chọn {item.title}</span>
           </label>
           <div className="min-w-0 flex-1"><Link to={item.type === 'tab' ? '/tabs' : `/courses/${item.product?.slug || item.courseId}`} className="font-semibold text-primary break-words">{item.product?.title || item.title}</Link>
-          {item.type === 'tab' ? <p className="mt-2 text-sm text-gray-600">Tab / bản nhạc · Gồm tài liệu và video đánh mẫu</p> : item.format === 'self_paced' ? <p className="mt-2 text-sm text-gray-600">Hình thức: Online qua video & tài liệu có sẵn</p> : <label className="block mt-3 text-sm text-amber-700">Giỏ cũ chưa có lựa chọn. Vui lòng chọn hình thức học:
-            <select aria-label={`Hình thức học cho ${item.title}`} className="block border rounded-lg p-2 mt-2 max-w-full" value="" disabled={loading || selectionLocked || !item.product?.onlineFormats?.includes('self_paced')} onChange={event => selectFormat(item.courseId, event.target.value)}>
-              <option value="">-- Chọn hình thức học --</option><option value="self_paced">Online qua video & tài liệu có sẵn</option>
-            </select>
-          </label>}
+          {item.type === 'tab' ? <p className="mt-2 text-sm text-gray-600">Tab / bản nhạc · Gồm tài liệu và video đánh mẫu</p> : item.format === 'self_paced' ? <p className="mt-2 text-sm text-gray-600">Tự học qua video và tài liệu</p> : item.product?.onlineFormats?.includes('self_paced') && (
+            <Button type="button" variant="outline" size="sm" className="mt-3" disabled={loading || selectionLocked} onClick={() => changeSelection(() => selectFormat(item.courseId, 'self_paced'))}>Chuyển sang khóa tự học</Button>
+          )}
           <p className="mt-2">{loading ? 'Đang cập nhật giá...' : item.product ? money(item.product.price) : catalogErrors[item.type === 'tab' ? 'tabs' : 'courses'] ? 'Chưa thể cập nhật sản phẩm. Vui lòng tải lại.' : 'Sản phẩm không còn khả dụng. Vui lòng bỏ chọn hoặc xóa khỏi giỏ.'}</p>
           {!loading && item.type !== 'tab' && item.product && !item.product.onlineFormats?.includes('self_paced') && <p className="text-red-600 text-sm">Khóa học này không còn bán dạng video. Vui lòng bỏ khỏi giỏ.</p>}
         </div></div><Button variant="ghost" icon={Trash2} disabled={selectionLocked} onClick={() => removeFromCart(item.productId || item.courseId, item.type === 'tab' ? 'tab' : 'course')} aria-label={`Xóa ${item.title}`}>Xóa</Button>

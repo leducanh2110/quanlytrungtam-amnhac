@@ -3,7 +3,7 @@ const fs = require('node:fs/promises');
 const Checkout = require('./checkout.model.js');
 const transport = require('../../shared/mail/transport.js');
 const config = require('../../shared/mail/config.js');
-const privateFields = '+digitalDelivery +digitalItems +emailPayload +emailDeliveryKey +emailDeliveryStartedAt +emailProvider';
+const privateFields = '+emailPayload +emailDeliveryKey +emailDeliveryStartedAt +emailProvider';
 const retryWindow = 29 * 60000; // Brevo retains idempotency keys for 30 minutes.
 const retryDelay = attempts => Math.min(3600000, 30000 * 2 ** Math.min(attempts || 1, 7));
 
@@ -29,7 +29,7 @@ async function deliver(orderId, buildMail) {
         emailDeliveryState: { $ne: 'uncertain' },
         $or: [{ emailLockUntil: null }, { emailLockUntil: { $lt: now } }] }, {
         $set: { emailLockUntil: new Date(Date.now() + 120000), emailLockToken: token }, $inc: { emailAttempts: 1 },
-    }, { returnDocument: 'after' }).select(privateFields);
+    }, { returnDocument: 'after' }).select(privateFields + ' +digitalDelivery +digitalItems');
     if (!order) return;
     const owned = { _id: order._id, emailSentAt: null, emailLockToken: token };
     const unlock = { emailLockUntil: 1, emailLockToken: 1 };

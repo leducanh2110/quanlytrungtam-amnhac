@@ -125,6 +125,7 @@ test('digital fulfillment never creates a course enrollment', async () => {
 
 test('SePay confirms guest orders with the same global transaction deduplication', async () => {
     process.env.SEPAY_WEBHOOK_API_KEY = 'secret';
+    process.env.SEPAY_BIDV_VA = '96247TESTONLY';
     const order = digital();
     mock.method(Checkout, 'findOne', async () => order);
     mock.method(Checkout, 'findOneAndUpdate', async (filter, update) => {
@@ -133,7 +134,7 @@ test('SePay confirms guest orders with the same global transaction deduplication
     const update = mock.method(Enrollment, 'updateOne', () => { throw new Error('not a course'); });
     const res = response();
     await online.webhook({ get: () => 'Apikey secret', body: { id: 1, transferType: 'in', transferAmount: order.amount,
-        accountNumber: order.accountNumber, content: order.reference } }, res, next);
+        accountNumber: 'linked-account-fixture', gateway: 'BIDV', subAccount: '96247TESTONLY', content: order.reference } }, res, next);
     assert.deepEqual(res.data, { success: true }); assert.equal(update.mock.callCount(), 0);
 });
 

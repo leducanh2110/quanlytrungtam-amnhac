@@ -4,9 +4,7 @@ const mongoose = require('mongoose');
 const Course = require('../src/modules/courses/model.js');
 const Material = require('../src/modules/materials/model.js');
 const User = require('../src/modules/users/model.js');
-const Class = require('../src/modules/classes/model.js');
 const Enrollment = require('../src/modules/enrollments/model.js');
-require('../src/modules/tuition/model.js');
 const enabled = !!process.env.TEST_MONGODB_URI;
 let courses, students, teacher;
 const call = async (handler, query = {}, role = 'admin', student) => {
@@ -20,7 +18,7 @@ before(async () => {
     // A sibling database on the same disposable mongod prevents parallel
     // financial tests from changing list counts. Never use application .env.
     await mongoose.connect(process.env.TEST_MONGODB_URI + '_performance', { autoIndex: false, autoCreate: false, maxPoolSize: 5, monitorCommands: true });
-    for (const model of [Course, Material, User, Class, Enrollment]) await model.createIndexes();
+    for (const model of [Course, Material, User, Enrollment]) await model.createIndexes();
     [teacher, ...students] = await User.insertMany([
         { name: 'Đặng Hà', email: 'teacher@example.test', password: 'fixture-not-for-login', role: 'teacher' },
         ...Array.from({ length: 6 }, (_, i) => ({ name: `Student ${i}`, email: `student-${i}@example.test`, password: 'fixture-not-for-login', role: 'student', studentSince: new Date(0) })),
@@ -36,8 +34,6 @@ before(async () => {
         material('Archived fixture', courses[0]._id, { status: 'archived' }),
     ]);
     await Enrollment.create({ student: students[0]._id, course: courses[0]._id, enrollmentType: 'online_self_paced', status: 'confirmed', activatedAt: new Date() });
-    await Class.insertMany(Array.from({ length: 17 }, (_, i) => ({ name: `Class ${i}`, course: courses[1]._id, teacher: teacher._id,
-        students: [students[1]._id, students[2]._id], schedule: [{ day: 'Monday', time: '18:00', room: 'Room A' }], mode: 'offline', status: 'active', note: 'Private staff note' })));
 });
 afterEach(() => mock.restoreAll());
 after(async () => { if (enabled) await mongoose.disconnect(); });
@@ -91,21 +87,6 @@ test('P10: user pages enrich only current-page students and do not expose passwo
     assert.equal(ids, null); assert.ok(options.users.every(user => !user.learning && !user.password));
 });
 
-test('P10: class pages preserve room and roster; the public class list counts students without querying their contacts', { skip: !enabled }, async () => {
-    const handler = require('../src/modules/classes/controller.js');
-    const page = await call(handler.getAllClasses, { page: '2', limit: '5' });
-    assert.equal(page.total, 17); assert.equal(page.classes.length, 5); assert.equal(page.classes[0].schedule[0].room, 'Room A');
-    assert.equal(page.classes[0].students[0].email, students[1].email);
-    const studentReads = [];
-    const monitor = event => { if (event.commandName === 'find' && event.command.find === 'users') studentReads.push(...(event.command.filter._id?.$in || []).map(String)); };
-    mongoose.connection.getClient().on('commandStarted', monitor);
-    const res = { json(data) { this.data = data; } };
-    try { await handler.getClassesByCourse({ params: { courseId: String(courses[1]._id) } }, res, error => { throw error; }); }
-    finally { mongoose.connection.getClient().off('commandStarted', monitor); }
-    assert.equal(res.data.classes[0].studentCount, 2); assert.equal(res.data.classes[0].remainingSeats, 8);
-    assert.ok(!studentReads.includes(String(students[1]._id))); assert.equal(res.data.classes[0].students, undefined);
-    assert.equal(res.data.classes[0].note, undefined); assert.equal(res.data.classes[0].teacher.email, undefined);
-});
 
 test('P10: out-of-range pagination is rejected before any list query', { skip: !enabled }, async () => {
     for (const query of [{ page: '0' }, { limit: '101' }, { page: '1e4' }, { page: ['1', '2'] }, { limit: '-1' }]) {

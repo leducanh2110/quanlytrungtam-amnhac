@@ -5,13 +5,14 @@ const { mongoIdParam, handleValidation } = require('../../middlewares/validator.
 const endpoint = require('../../shared/utils/endpoint.js');
 const Checkout = require('./checkout.model.js');
 const { checkoutOwner } = require('./ownership.js');
+const { storeFilter } = require('./order-kinds.js');
 router.post('/:id/renew', rateLimit({ windowMs: 60000, limit: 10, standardHeaders: true, legacyHeaders: false }),
     (req, res, next) => req.headers.authorization ? protect(req, res, next) : next(), mongoIdParam(), handleValidation,
     endpoint(async (req, res) => {
         const owner = checkoutOwner(req);
         const owners = owner ? [owner] : [];
         if (!owners.length) return res.status(404).json({ message: 'Không tìm thấy đơn của bạn.' });
-        const filter = { _id: req.params.id, ready: { $ne: false }, $or: owners };
+        const filter = { ...storeFilter, _id: req.params.id, ready: { $ne: false }, $or: owners };
         const owned = await Checkout.findOne(filter);
         if (!owned) return res.status(404).json({ message: 'Không tìm thấy đơn của bạn.' });
         if (owned.status === 'paid') return res.json(require('./service.js').serializeCheckout(owned));

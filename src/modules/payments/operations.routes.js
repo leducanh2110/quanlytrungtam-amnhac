@@ -1,9 +1,11 @@
+const { storeFilter } = require('./order-kinds.js');
 const router = require('express').Router();
 const { timingSafeEqual } = require('node:crypto');
 const { protect, adminOnly } = require('../auth/middleware.js');
 const endpoint = require('../../shared/utils/endpoint.js');
 const Transaction = require('./transaction.model.js');
 const State = require('./reconciliation.model.js');
+const reconciliation = require('./reconciliation.js');
 const Checkout = require('./checkout.model.js');
 const { param, query } = require('express-validator');
 const { handleValidation } = require('../../middlewares/validator.js');
@@ -28,16 +30,16 @@ router.get('/', query('state').optional({ values: 'falsy' }).isIn(['received', '
             ...(req.query.reference ? { references: req.query.reference.toUpperCase() } : {}) };
         const page = Number(req.query.page) || 1;
         const [items, total, sync, emailReview, paidDuplicates] = await Promise.all([
-            Transaction.find(filter).select('_id amount references state reason checkout createdAt lastSeenAt deliveries conflictAt')
+            Transaction.find(filter).select('_id amount references state reason checkout createdAt lastSeenAt deliveries conflictAt resolution')
                 .sort({ createdAt: -1, _id: -1 }).skip((page - 1) * 30).limit(30).lean(),
-            Transaction.countDocuments(filter), State.findById('sepay-v1').select('lastAttemptAt lastSuccessAt errorCode').lean(),
-            Checkout.find({ status: 'paid', $or: [{ emailDeliveryState: 'uncertain' }, { 'emailWarnings.0': { $exists: true } },
+            Transaction.countDocuments(filter), State.findById(reconciliation.stateId).select('lastAttemptAt lastSuccessAt errorCode').lean(),
+            Checkout.find({ ...storeFilter, status: 'paid', $or: [{ emailDeliveryState: 'uncertain' }, { 'emailWarnings.0': { $exists: true } },
                 { emailSentAt: null, emailAttempts: { $gte: 5 } }] })
                 .select('_id reference kind emailDeliveryState emailWarnings emailSentAt emailAttempts').sort({ updatedAt: -1 }).limit(50).lean(),
             require('./health.js').paidDuplicates(),
         ]);
         res.json({ items, total, page, pages: Math.max(1, Math.ceil(total / 30)),
-            reconciliation: { enabled: require('./reconciliation.js').enabled(), ...sync }, emailReview, paidDuplicates });
+            reconciliation: { enabled: reconciliation.enabled(), ...sync }, emailReview, paidDuplicates });
     }));
 router.post('/:id/retry', param('id').matches(/^[1-9]\d{0,18}$/), handleValidation, endpoint(async (req, res) => {
     if (!await Transaction.exists({ _id: req.params.id })) return res.status(404).json({ message: 'Không tìm thấy giao dịch.' });
@@ -49,7 +51,7 @@ router.post('/sync', endpoint(async (req, res) => {
     res.json(await require('./reconciliation.js').sync());
 }));
 router.post('/emails/:id/resend', param('id').isMongoId(), handleValidation, endpoint(async (req, res) => {
-    const order = await Checkout.findOne({ _id: req.params.id, status: 'paid' });
+    const order = await Checkout.findOne({ ...storeFilter, _id: req.params.id, status: 'paid' });
     if (!order) return res.status(404).json({ message: 'Không tìm thấy đơn đã thanh toán.' });
     await require('./mail-delivery.js').queueResend(order);
     res.json({ message: 'Đã yêu cầu gửi lại một email tổng hợp.' });

@@ -121,38 +121,6 @@ const categoryRules = (partial = false) => {
 };
 
 // ================================================================
-// VALIDATION RULES — BÀI TẬP
-// ================================================================
-const assignmentRules = [
-    body('title')
-        .trim()
-        .notEmpty().withMessage('Tên bài tập không được trống!')
-        .isLength({ max: 300 }).withMessage('Tên bài tập tối đa 300 ký tự!'),
-
-    body('class')
-        .notEmpty().withMessage('Phải chọn lớp!')
-        .isMongoId().withMessage('ID lớp không hợp lệ!'),
-
-    body('dueDate')
-        .notEmpty().withMessage('Phải có hạn nộp!')
-        .isISO8601().withMessage('Ngày không hợp lệ! (Định dạng: YYYY-MM-DD)')
-        .custom((value) => {
-            if (new Date(value) <= new Date()) {
-                throw new Error('Hạn nộp phải sau thời điểm hiện tại!');
-            }
-            return true;
-        }),
-
-    body('attachmentLinks')
-        .optional()
-        .isArray().withMessage('attachmentLinks phải là mảng!'),
-
-    body('attachmentLinks.*')
-        .optional()
-        .isURL({ protocols: ['https'], require_protocol: true }).withMessage('Link đính kèm phải dùng HTTPS!'),
-];
-
-// ================================================================
 // VALIDATION RULES — GIAO DỊCH THANH TOÁN
 // ================================================================
 const paymentRules = [
@@ -200,20 +168,6 @@ const mongoIdParam = (paramName = 'id') => [
         .isMongoId().withMessage(`${paramName} không phải ObjectId hợp lệ!`),
 ];
 
-// ================================================================
-// VALIDATION — chấm điểm
-// ================================================================
-const gradeRules = [
-    body('grade')
-        .notEmpty().withMessage('Phải nhập điểm!')
-        .isFloat({ min: 0, max: 10 }).withMessage('Điểm phải từ 0 đến 10!'),
-
-    body('feedback')
-        .optional()
-        .trim()
-        .isLength({ max: 1000 }).withMessage('Nhận xét tối đa 1000 ký tự!'),
-];
-
 module.exports = {
     handleValidation,
     registerRules,
@@ -222,8 +176,6 @@ module.exports = {
     courseUpdateRules,
     courseFilterRules,
     categoryRules,
-    assignmentRules,
     paymentRules,
     mongoIdParam,
-    gradeRules,
 };

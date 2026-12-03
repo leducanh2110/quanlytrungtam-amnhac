@@ -29,8 +29,6 @@ const Dashboard = lazy(() => import('../features/dashboard/pages/Dashboard.jsx')
 const Profile = lazy(() => import('../features/users/pages/Profile.jsx'));
 
 // Student
-const MyClasses = lazy(() => import('../features/classes/pages/MyClasses.jsx'));
-const StudentAssignments = lazy(() => import('../features/assignments/pages/StudentAssignments.jsx'));
 const MaterialLibrary = lazy(() => import('../features/materials/pages/MaterialLibrary.jsx'));
 const OrderHistory = lazy(() => import('../features/payments/pages/OrderHistory.jsx'));
 
@@ -39,21 +37,15 @@ const ManageUsers = lazy(() => import('../features/users/pages/ManageUsers.jsx')
 const ManageCourses = lazy(() => import('../features/courses/pages/CourseManagement.jsx'));
 const ManageCoupons = lazy(() => import('../features/payments/pages/ManageCoupons.jsx'));
 const PaymentOperations = lazy(() => import('../features/payments/pages/PaymentOperations.jsx'));
-const ManageClasses = lazy(() => import('../features/classes/pages/ManageClasses.jsx'));
 const ManageMaterials = lazy(() => import('../features/materials/pages/ManageMaterials.jsx'));
-const ManageMonthlyFees = lazy(() => import('../features/tuition/pages/ManageMonthlyFees.jsx'));
 const ManageLectures = lazy(() => import('../features/lectures/pages/ManageLectures.jsx'));
 const SelfStudyLectures = lazy(() => import('../features/lectures/pages/SelfStudyLectures.jsx'));
-const MonthlyFees = lazy(() => import('../features/tuition/pages/MonthlyFees.jsx'));
 
 const EnrollmentManage = lazy(() => import('../features/enrollments/pages/Registrations.jsx'));
-const Messages = lazy(() => import('../features/chat/pages/Messages.jsx'));
-const LegacyConsultationRedirect = lazy(() => import('../features/chat/pages/Messages.jsx').then(module => ({ default: module.LegacyConsultationRedirect })));
+const Messages = lazy(() => import('../features/chat/pages/Messenger.jsx'));
 const Messenger = lazy(() => import('../features/chat/pages/Messenger.jsx'));
 
 // Teacher
-const TeacherClasses = lazy(() => import('../features/classes/pages/TeacherClasses.jsx'));
-const TeacherAssignments = lazy(() => import('../features/assignments/pages/TeacherAssignments.jsx'));
 
 // Student
 
@@ -93,16 +85,12 @@ export default function AppRoutes() {
         <Route path="/profile" element={<Profile />} />
     
         {/* Student */}
-        <Route path="/student/courses" element={<ProtectedRoute roles={['student']}><Navigate to="/student/classes" replace /></ProtectedRoute>} />
-        <Route path="/student/classes" element={<ProtectedRoute roles={['student']}><LearningRoute feature="live"><MyClasses /></LearningRoute></ProtectedRoute>} />
-        <Route path="/student/assignments" element={<ProtectedRoute roles={['student']}><LearningRoute feature="live"><StudentAssignments /></LearningRoute></ProtectedRoute>} />
+        <Route path="/student/courses" element={<Navigate to="/student/lectures" replace />} />
         <Route path="/student/materials" element={<ProtectedRoute roles={['student']}><LearningRoute><MaterialLibrary /></LearningRoute></ProtectedRoute>} />
         <Route path="/student/online" element={<ProtectedRoute roles={['student']}><LegacyOnlineRedirect /></ProtectedRoute>} />
         <Route path="/student/lectures" element={<ProtectedRoute roles={['student']}><LearningRoute feature="selfPaced"><SelfStudyLectures /></LearningRoute></ProtectedRoute>} />
         <Route path="/student/orders" element={<ProtectedRoute roles={['guest', 'student']}><OrderHistory /></ProtectedRoute>} />
-        <Route path="/student/tuition" element={<ProtectedRoute roles={['guest', 'student']}><LearningRoute feature="tuition"><MonthlyFees /></LearningRoute></ProtectedRoute>} />
         <Route path="/consultations" element={<Messages />} />
-        <Route path="/course-consultations" element={<LegacyConsultationRedirect />} />
     
         {/* Admin */}
         <Route path="/admin/users" element={<ProtectedRoute roles={['admin']}><ManageUsers /></ProtectedRoute>} />
@@ -114,15 +102,11 @@ export default function AppRoutes() {
         <Route path="/admin/coupons" element={<ProtectedRoute roles={['admin']}><ManageCoupons /></ProtectedRoute>} />
         <Route path="/admin/payment-operations" element={<ProtectedRoute roles={['admin']}><PaymentOperations /></ProtectedRoute>} />
         <Route path="/admin/tabs" element={<ProtectedRoute roles={['admin']}><ManageTabs /></ProtectedRoute>} />
-        <Route path="/admin/classes" element={<ProtectedRoute roles={['admin']}><ManageClasses /></ProtectedRoute>} />
         <Route path="/admin/materials" element={<ProtectedRoute roles={['admin', 'teacher']}><ManageMaterials /></ProtectedRoute>} />
-        <Route path="/admin/tuition" element={<ProtectedRoute roles={['admin']}><ManageMonthlyFees /></ProtectedRoute>} />
     
         <Route path="/admin/enrollments" element={<ProtectedRoute roles={['admin']}><EnrollmentManage /></ProtectedRoute>} />
     
         {/* Teacher */}
-        <Route path="/teacher/classes" element={<ProtectedRoute roles={['teacher']}><TeacherClasses /></ProtectedRoute>} />
-        <Route path="/teacher/assignments" element={<ProtectedRoute roles={['teacher']}><TeacherAssignments /></ProtectedRoute>} />
         <Route path="/teacher/materials" element={<ProtectedRoute roles={['teacher', 'admin']}><ManageMaterials /></ProtectedRoute>} />
       </Route>
     

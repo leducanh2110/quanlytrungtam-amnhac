@@ -56,7 +56,7 @@ exports.createLearningPath = async (req, res, next) => {
 exports.getLearningPathByCourse = async (req, res, next) => {
     try {
         const full = req.user && (require('../users/roles.js').isStaff(req.user.role)
-            || (req.user.role === 'student' && (await require('../tuition/access.js').accessible(req.user.id)).courses.includes(String(req.params.courseId))));
+            || (req.user.role === 'student' && (await require('../enrollments/access.js').accessible(req.user.id)).courses.includes(String(req.params.courseId))));
         const paths = await LearningPath.find({ course: req.params.courseId })
             .populate('course', 'title price duration')
             .populate('createdBy', authorFields(req.user))
@@ -79,7 +79,7 @@ exports.getLearningPathByCourse = async (req, res, next) => {
 exports.getAllLearningPaths = async (req, res, next) => {
     try {
         const filter = require('../users/roles.js').isStaff(req.user.role) ? {}
-            : { course: { $in: req.user.role === 'student' ? (await require('../tuition/access.js').accessible(req.user.id)).courses : [] } };
+            : { course: { $in: req.user.role === 'student' ? (await require('../enrollments/access.js').accessible(req.user.id)).courses : [] } };
         const paths = await LearningPath.find(filter)
             .populate('course', 'title price duration')
             .populate('createdBy', authorFields(req.user))
@@ -109,7 +109,7 @@ exports.getLearningPathById = async (req, res, next) => {
             return res.status(404).json({ message: 'Không tìm thấy lộ trình!' });
         }
 
-        if (!await require('../tuition/access.js').courseAccess(req, res, path.course)) return;
+        if (!await require('../enrollments/access.js').courseAccess(req, res, path.course)) return;
 
         res.json(path);
     } catch (error) {
