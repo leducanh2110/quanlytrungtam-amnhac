@@ -6,6 +6,7 @@ const trials = require('./trials.js');
 const { fail } = require('../lectures/storage.js');
 
 const parse = multer({
+    defParamCharset: 'utf8',
     storage: multer.diskStorage({
         destination(req, file, done) { fs.mkdir(trials.directory, { recursive: true }, error => done(error, trials.directory)); },
         filename(req, file, done) { done(null, `${randomUUID()}${path.extname(file.originalname).toLowerCase()}`); },

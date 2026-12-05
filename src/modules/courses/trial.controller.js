@@ -25,13 +25,18 @@ exports.upload = endpoint(async (req, res) => {
     doc.trialVideo = { title: title.trim(), filename: req.file.filename, originalName: req.file.originalname,
         mimeType: req.file.mimetype, size: req.file.size, updatedAt: new Date() };
     await require('../../shared/storage/objects.js').persist(req.file.path, req.file.mimetype);
-    await doc.save(); req.file = null;
+    // Legacy course formats can still be stored on existing courses.
+    await doc.save({ validateModifiedOnly: true }); req.file = null;
     await trials.remove(previous);
     res.json(trials.metadata(doc, true));
 });
 exports.remove = endpoint(async (req, res) => {
     const doc = await trials.course(req.params.courseId), previous = doc.trialVideo?.filename;
-    if (previous) { doc.trialVideo = undefined; await doc.save(); await trials.remove(previous); }
+    if (previous) {
+        doc.trialVideo = undefined;
+        await doc.save({ validateModifiedOnly: true });
+        await trials.remove(previous);
+    }
     res.json({ trial: null });
 });
 exports.video = endpoint(async (req, res) => {

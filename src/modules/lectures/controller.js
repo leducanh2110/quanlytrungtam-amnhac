@@ -2,6 +2,8 @@ const mongoose = require('mongoose');
 const Enrollment = require('../enrollments/model.js');
 const L = require('./storage.js');
 const playback = require('./playback.js');
+// Content edits should validate the edited paths even when the course stores legacy formats.
+const saveContent = doc => doc.save({ validateModifiedOnly: true });
 const endpoint = fn => async (req, res, next) => {
     res.set('Cache-Control', 'private, no-store');
     try { await fn(req, res); }
@@ -39,16 +41,16 @@ exports.content = endpoint(async (req, res) => {
 exports.addChapter = endpoint(async (req, res) => {
     const doc = await L.course(req.params.courseId, true);
     if ((doc.chapters || []).length >= 100) throw L.fail(400, 'Mỗi khóa học tối đa 100 chương.');
-    doc.chapters.push({ title: title(req.body.title) }); await doc.save(); res.status(201).json(L.outline(doc));
+    doc.chapters.push({ title: title(req.body.title) }); await saveContent(doc); res.status(201).json(L.outline(doc));
 });
 exports.renameChapter = endpoint(async (req, res) => {
     const doc = await L.course(req.params.courseId, true);
-    L.chapter(doc, req.params.chapterId).title = title(req.body.title); await doc.save(); res.json(L.outline(doc));
+    L.chapter(doc, req.params.chapterId).title = title(req.body.title); await saveContent(doc); res.json(L.outline(doc));
 });
 exports.deleteChapter = endpoint(async (req, res) => {
     const doc = await L.course(req.params.courseId, true); L.chapter(doc, req.params.chapterId);
     if (doc.lessons.some(item => String(item.chapterId) === req.params.chapterId)) throw L.fail(409, 'Chương còn bài giảng. Hãy chuyển hoặc xóa bài giảng trước.');
-    doc.chapters = doc.chapters.filter(item => String(item._id) !== req.params.chapterId); await doc.save(); res.json(L.outline(doc));
+    doc.chapters = doc.chapters.filter(item => String(item._id) !== req.params.chapterId); await saveContent(doc); res.json(L.outline(doc));
 });
 const fileData = file => ({ filename: file.filename, originalName: file.originalname, mimeType: file.mimetype, size: file.size });
 exports.uploadLesson = endpoint(async (req, res) => {
@@ -57,24 +59,24 @@ exports.uploadLesson = endpoint(async (req, res) => {
     if (doc.lessons.length >= 2000) throw L.fail(400, 'Mỗi khóa học tối đa 2000 bài giảng.');
     doc.lessons.push({ _id: new mongoose.Types.ObjectId(), title: title(req.body.title), chapterId: req.params.chapterId, videoFile: fileData(req.file) });
     await require('../../shared/storage/objects.js').persist(req.file.path, req.file.mimetype);
-    await doc.save(); req.file = null; res.status(201).json(L.outline(doc));
+    await saveContent(doc); req.file = null; res.status(201).json(L.outline(doc));
 });
 exports.updateLesson = endpoint(async (req, res) => {
     const doc = await L.course(req.params.courseId, true), lesson = L.lesson(doc, req.params.lessonId);
     lesson.title = title(req.body.title); L.chapter(doc, req.body.chapterId); lesson.chapterId = req.body.chapterId;
-    await doc.save(); res.json(L.outline(doc));
+    await saveContent(doc); res.json(L.outline(doc));
 });
 exports.replaceVideo = endpoint(async (req, res) => {
     if (!req.file) throw L.fail(400, 'Vui lòng chọn video thay thế.');
     const doc = req.lectureCourse, lesson = L.lesson(doc, req.params.lessonId), previous = lesson.videoFile?.filename;
     lesson.videoFile = fileData(req.file); lesson.videoUrl = undefined;
     await require('../../shared/storage/objects.js').persist(req.file.path, req.file.mimetype);
-    await doc.save(); req.file = null; await L.remove(previous); res.json(L.outline(doc));
+    await saveContent(doc); req.file = null; await L.remove(previous); res.json(L.outline(doc));
 });
 exports.deleteLesson = endpoint(async (req, res) => {
     const doc = await L.course(req.params.courseId, true), lesson = L.lesson(doc, req.params.lessonId), filename = lesson.videoFile?.filename;
     doc.lessons = doc.lessons.filter(item => String(item._id) !== req.params.lessonId);
-    await doc.save(); await L.remove(filename); res.json(L.outline(doc));
+    await saveContent(doc); await L.remove(filename); res.json(L.outline(doc));
 });
 exports.move = type => endpoint(async (req, res) => {
     if (!['up', 'down'].includes(req.body.direction)) throw L.fail(400, 'Hướng sắp xếp không hợp lệ.');
@@ -85,7 +87,7 @@ exports.move = type => endpoint(async (req, res) => {
     const from = positions.findIndex(({ value }) => String(value._id) === String(item._id)), to = from + (req.body.direction === 'up' ? -1 : 1);
     if (positions[to]) {
         const a = positions[from].index, b = positions[to].index;
-        [items[a], items[b]] = [items[b], items[a]]; doc[type] = items; await doc.save();
+        [items[a], items[b]] = [items[b], items[a]]; doc[type] = items; await saveContent(doc);
     }
     res.json(L.outline(doc));
 });

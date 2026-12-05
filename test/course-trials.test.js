@@ -16,12 +16,12 @@ const query = doc => ({ select() { return this; }, then(resolve, reject) { retur
 const webm = Buffer.from([0x1a, 0x45, 0xdf, 0xa3, ...Buffer.from('trial-video-fixture')]);
 afterEach(() => mock.restoreAll());
 
-async function setup(t) {
+async function setup(t, { existingCourse } = {}) {
     mock.method(require('../src/modules/materials/model.js'), 'exists', async () => false);
     mock.method(require('../src/modules/courses/learning-path.model.js'), 'exists', async () => false);
-    const doc = new Course({ _id: id, title: 'Guitar', onlineFormats: ['self_paced'], chapters: [{ title: 'Paid chapter' }], lessons: [{ title: 'Paid lesson' }] });
+    const doc = existingCourse || new Course({ _id: id, title: 'Guitar', onlineFormats: ['self_paced'], chapters: [{ title: 'Paid chapter' }], lessons: [{ title: 'Paid lesson' }] });
     let deleted = false;
-    doc.save = async () => { await doc.validate(); return doc; };
+    if (!existingCourse) doc.save = async options => { await doc.validate(options); return doc; };
     mock.method(Course, 'findById', value => query(!deleted && value === id ? doc : null));
     mock.method(Course, 'findByIdAndDelete', () => { deleted = true; return query(doc); });
     mock.method(Enrollment, 'countDocuments', async () => 0);
@@ -62,10 +62,14 @@ test('trial management is admin-only and validates IDs/course before writing a f
 
 test('a trial upload is separate from paid lessons and publishes only a controlled URL', async t => {
     const { request, doc } = await setup(t);
+    const name = 'Xương rồng.webm';
     assert.deepEqual(await (await request(publicUrl, { role: null })).json(), { trial: null });
-    const response = await request(adminUrl, { method: 'PUT', body: upload() });
+    const response = await request(adminUrl, { method: 'PUT', body: upload({ name }) });
     assert.equal(response.status, 200);
-    const admin = await response.json(); assert.equal(admin.trial.originalName, 'trial.webm'); assert.equal(admin.trial.size, webm.length);
+    const admin = await response.json(); assert.equal(admin.trial.originalName, name); assert.equal(admin.trial.size, webm.length);
+    assert.equal(doc.trialVideo.originalName, name);
+    doc.trialVideo.originalName = Buffer.from(name).toString('latin1');
+    assert.equal((await (await request(adminUrl)).json()).trial.originalName, name);
     assert.deepEqual(await fs.readFile(trials.location(doc.trialVideo.filename)), webm);
     const result = await (await request(publicUrl, { role: null })).json();
     assert.deepEqual(Object.keys(result.trial).sort(), ['title', 'updatedAt', 'url']);
@@ -110,6 +114,24 @@ test('MP4 and MOV headers are accepted without reading whole video files into me
         const bytes = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from(header), Buffer.alloc(16)]);
         assert.equal((await request(adminUrl, { method: 'PUT', body: upload({ name, type, bytes }) })).status, 200);
         assert.equal((await request(`${publicUrl}/video`, { role: null })).headers.get('content-type'), type);
+    }
+});
+
+test('a MOV trial can be uploaded and removed on a course with legacy formats', async t => {
+    const existingCourse = Course.hydrate({ _id: id, __v: 0, slug: 'guitar', title: 'Guitar', onlineFormats: ['self_paced', 'group'] });
+    const { request } = await setup(t, { existingCourse });
+    const write = mock.method(Course.collection, 'updateOne', async () => ({ matchedCount: 1, modifiedCount: 1 }));
+    const bytes = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('moov'), Buffer.alloc(16)]);
+    const uploaded = await request(adminUrl, { method: 'PUT', body: upload({ name: 'giang tau.MOV', type: 'video/quicktime', bytes }) });
+    assert.equal(uploaded.status, 200, await uploaded.text());
+    assert.equal((await request(`${publicUrl}/video`, { role: null })).headers.get('content-type'), 'video/quicktime');
+    assert.equal((await request(adminUrl, { method: 'DELETE' })).status, 200);
+    assert.equal(write.mock.callCount(), 2);
+    assert.equal(write.mock.calls[0].arguments[0].__v, 0);
+    assert.equal(write.mock.calls[0].arguments[1].$set.trialVideo.mimeType, 'video/quicktime');
+    assert.equal(write.mock.calls[1].arguments[1].$unset.trialVideo, 1);
+    for (const { arguments: [, update] } of write.mock.calls) {
+        assert.equal(Object.hasOwn(update.$set || {}, 'onlineFormats'), false);
     }
 });
 

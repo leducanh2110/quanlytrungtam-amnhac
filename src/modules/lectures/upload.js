@@ -5,6 +5,7 @@ const { randomUUID } = require('crypto');
 const { directory, remove } = require('./storage.js');
 const extensions = { '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime' };
 const parse = multer({
+    defParamCharset: 'utf8',
     storage: multer.diskStorage({
         destination(req, file, done) { fs.mkdir(directory, { recursive: true }, error => done(error, directory)); },
         filename(req, file, done) { done(null, `${randomUUID()}${path.extname(file.originalname).toLowerCase()}`); },

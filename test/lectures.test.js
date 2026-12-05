@@ -17,10 +17,10 @@ afterEach(() => { mock.restoreAll(); process.env = { ...originalEnv }; });
 const courseDoc = () => new Course({ _id: ids.course, title: 'Guitar tự học', onlineFormats: ['self_paced'],
     chapters: [{ _id: ids.chapter, title: 'Khởi đầu' }, { _id: ids.chapter2, title: 'Luyện tập' }],
     lessons: [{ _id: ids.lesson, title: 'Hợp âm', chapterId: ids.chapter, videoUrl: 'https://example.com/old.mp4' }] });
-async function setup(t) {
+async function setup(t, existingCourse) {
     process.env.JWT_SECRET = 'lecture-fixture-secret-only';
-    const doc = courseDoc(); let saves = 0, authorized = true, version = 0;
-    doc.save = async () => { await doc.validate(); saves++; return doc; };
+    const doc = existingCourse || courseDoc(); let saves = 0, authorized = true, version = 0;
+    if (!existingCourse) doc.save = async options => { await doc.validate(options); saves++; return doc; };
     mock.method(Course, 'findById', id => query(String(id) === ids.course ? doc : null));
     const enrollment = { _id: ids.enrollment, course: ids.course, student: ids.student, enrollmentType: 'online_self_paced', status: 'confirmed', activatedAt: new Date() };
     mock.method(Enrollment, 'findOne', filter => {
@@ -83,14 +83,37 @@ test('titles, parent chapters and self-paced format are validated', async t => {
     assert.equal(saves(), 0);
 });
 
+test('adding a chapter to a self-paced course preserves its legacy formats', async t => {
+    const doc = Course.hydrate({ _id: ids.course, __v: 0, title: 'Guitar cổ điển', slug: 'guitar-co-dien',
+        onlineFormats: ['self_paced', 'group'], chapters: [], lessons: [] });
+    const { request } = await setup(t, doc);
+    const write = mock.method(Course.collection, 'updateOne', async () => ({ matchedCount: 1, modifiedCount: 1 }));
+    const response = await request(`${admin}/chapters`, { method: 'POST', body: { title: 'Chương 1' } });
+    assert.equal(response.status, 201, await response.clone().text());
+    assert.equal((await response.json()).chapters[0].title, 'Chương 1');
+    assert.equal(write.mock.callCount(), 1);
+    const [filter, update] = write.mock.calls[0].arguments;
+    assert.equal(filter.__v, 0);
+    assert.equal(Object.hasOwn(update.$set || {}, 'onlineFormats'), false);
+    assert.deepEqual([...doc.onlineFormats], ['self_paced', 'group']);
+});
+
 test('uploading video creates a stable lesson in the selected chapter without exposing its disk path', async t => {
     const { request, doc, uploadBody, fixtures } = await setup(t);
-    const response = await request(`${chapter}/lessons`, { method: 'POST', body: uploadBody() });
+    const name = 'giang tấu.MOV';
+    const response = await request(`${chapter}/lessons`, { method: 'POST', body: uploadBody(name, 'video/quicktime') });
     assert.equal(response.status, 201); assert.equal(doc.lessons.length, 2);
     const uploaded = doc.lessons[1]; fixtures.add(uploaded.videoFile.filename);
+    assert.equal(uploaded.videoFile.originalName, name);
     assert.equal(String(uploaded.chapterId), ids.chapter); assert.equal(uploaded.title, 'Video mới');
     assert.equal(await fs.readFile(L.location(uploaded.videoFile.filename), 'utf8'), 'video-fixture');
     const text = await response.text(); assert.equal(text.includes(uploaded.videoFile.filename), false); assert.match(text, /hasUploadedVideo/);
+    uploaded.videoFile.originalName = Buffer.from(name).toString('latin1');
+    let outline = await (await request(admin)).json();
+    assert.equal(outline.chapters[0].lessons[1].originalName, name);
+    uploaded.videoFile.originalName = 'Café.MOV';
+    outline = await (await request(admin)).json();
+    assert.equal(outline.chapters[0].lessons[1].originalName, 'Café.MOV');
 });
 
 test('invalid video uploads and failed saves leave no uploaded file behind', async t => {

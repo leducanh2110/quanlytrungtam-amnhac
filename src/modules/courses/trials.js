@@ -3,6 +3,7 @@ const path = require('path');
 const Course = require('./model.js');
 const { isPublicCourse } = require('./catalog.js');
 const { fail } = require('../lectures/storage.js');
+const recoverUploadName = require('../../shared/utils/upload-name.js');
 
 const directory = path.join(require('../../config/paths.js').private, 'course-trials');
 const maxSize = 500 * 1024 * 1024;
@@ -28,7 +29,7 @@ function metadata(doc, admin = false) {
         title: video.title,
         url: `/api/lectures/courses/${doc._id}/trial/video?v=${new Date(video.updatedAt).getTime()}`,
         updatedAt: video.updatedAt,
-        ...(admin ? { originalName: video.originalName, size: video.size } : {}),
+        ...(admin ? { originalName: recoverUploadName(video.originalName), size: video.size } : {}),
     } };
 }
 async function validate(file) {

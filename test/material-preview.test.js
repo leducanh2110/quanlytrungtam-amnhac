@@ -50,6 +50,42 @@ test('PDF preview is authenticated, inline, private and retains the original Uni
     assert.deepEqual(Buffer.from(await download.arrayBuffer()), bytes);
 });
 
+test('preview and download stream private B2 PDFs through the authorized API', async t => {
+    const { request, bytes, permit } = await setup(t, { fileUrl: '/private/material-files/fixture.pdf' });
+    const previous = { ...process.env };
+    t.after(() => { process.env = previous; });
+    Object.assign(process.env, { FILE_STORAGE: 'b2', B2_KEY_ID: 'fixture', B2_APPLICATION_KEY: 'fixture',
+        B2_BUCKET_NAME: 'fixture', B2_REGION: 'us-east-005', B2_ENDPOINT: 'https://s3.us-east-005.backblazeb2.com' });
+    mock.method(require('@aws-sdk/s3-request-presigner'), 'getSignedUrl', () => assert.fail('Material requests must stay on the API origin'));
+    const send = mock.method(require('@aws-sdk/client-s3').S3Client.prototype, 'send', async command => {
+        assert.equal(command.input.Key, 'private/material-files/fixture.pdf');
+        if (command.constructor.name === 'HeadObjectCommand') return { ContentLength: bytes.length };
+        assert.equal(command.constructor.name, 'GetObjectCommand');
+        if (command.input.Range) {
+            assert.equal(command.input.Range, 'bytes=0-3');
+            return { ContentLength: 4, ContentRange: `bytes 0-3/${bytes.length}`, Body: require('node:stream').Readable.from([bytes.subarray(0, 4)]) };
+        }
+        return { ContentLength: bytes.length, Body: require('node:stream').Readable.from([bytes]) };
+    });
+    for (const [action, disposition] of [['preview', 'inline'], ['download', 'attachment']]) {
+        const response = await request(action);
+        assert.equal(response.status, 200);
+        assert.equal(response.headers.has('location'), false);
+        assert.equal(response.headers.get('content-type'), 'application/pdf');
+        assert.match(response.headers.get('cache-control'), /private, no-store/);
+        assert.ok(response.headers.get('content-disposition').startsWith(disposition));
+        assert.deepEqual(Buffer.from(await response.arrayBuffer()), bytes);
+    }
+    const range = await request('preview', { headers: { Range: 'bytes=0-3' } });
+    assert.equal(range.status, 206);
+    assert.equal(range.headers.get('content-range'), `bytes 0-3/${bytes.length}`);
+    assert.deepEqual(Buffer.from(await range.arrayBuffer()), bytes.subarray(0, 4));
+    const calls = send.mock.callCount();
+    permit.mock.mockImplementation(async (_req, res) => { res.sendStatus(403); return false; });
+    assert.equal((await request()).status, 403);
+    assert.equal(send.mock.callCount(), calls);
+});
+
 test('preview supports byte ranges and unsatisfiable ranges return 416', async t => {
     const { request, bytes } = await setup(t);
     const response = await request('preview', { headers: { Range: 'bytes=0-7' } });

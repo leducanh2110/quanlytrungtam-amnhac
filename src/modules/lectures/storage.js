@@ -2,6 +2,7 @@ const Course = require('../courses/model.js');
 const Enrollment = require('../enrollments/model.js');
 const path = require('path');
 const fs = require('fs/promises');
+const recoverUploadName = require('../../shared/utils/upload-name.js');
 const directory = path.join(require('../../config/paths.js').private, 'course-videos');
 const fail = (status, message) => Object.assign(new Error(message), { status });
 
@@ -30,7 +31,7 @@ function chapter(doc, id) {
 }
 const publicLesson = item => ({ _id: item._id, title: item.title, chapterId: item.chapterId || null,
     videoUrl: item.videoFile ? undefined : item.videoUrl, hasUploadedVideo: !!item.videoFile,
-    originalName: item.videoFile?.originalName, fileSize: item.videoFile?.size, resources: item.resources || [] });
+    originalName: recoverUploadName(item.videoFile?.originalName), fileSize: item.videoFile?.size, resources: item.resources || [] });
 function outline(doc) {
     const chapters = (doc.chapters || []).map(item => ({ _id: item._id, title: item.title,
         lessons: doc.lessons.filter(lesson => String(lesson.chapterId) === String(item._id)).map(publicLesson) }));

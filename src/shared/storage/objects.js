@@ -143,7 +143,7 @@ async function redirect(req, res, file) {
     res.removeHeader('Content-Disposition'); res.removeHeader('Content-Type');
     res.set({ 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' }); res.redirect(307, url); return true;
 }
-async function video(req, res, file) {
+async function stream(req, res, file) {
     if (!enabled()) return false;
     // Keep the original authorized URL for every seek/range request. A video
     // player must not get stuck on an expired redirect halfway through a lesson.
@@ -183,4 +183,4 @@ async function attachment(file, filename, budget) {
         return { size: bytes.length, attachment: { filename, content: Buffer.from(bytes) } };
     } catch { throw failure(); }
 }
-module.exports = { enabled, validate, key, put, persist, remote, exists, imageBytes, signed, redirect, video, attachment, close };
+module.exports = { enabled, validate, key, put, persist, remote, exists, imageBytes, signed, redirect, stream, video: stream, attachment, close };
