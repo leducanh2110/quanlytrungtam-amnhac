@@ -13,11 +13,17 @@ export default function Login() {
   const from = location.state?.from;
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [connecting, setConnecting] = useState(false);
   const [verifyEmail, setVerifyEmail] = useState('');
   const [blockedUntil, setBlockedUntil] = useState(0);
   const [now, setNow] = useState(() => Date.now());
   const [attemptsRemaining, setAttemptsRemaining] = useState(null);
   const secondsLeft = Math.max(0, Math.ceil((blockedUntil - now) / 1000));
+  useEffect(() => {
+    if (!loading) { setConnecting(false); return; }
+    const timer = setTimeout(() => setConnecting(true), 2500);
+    return () => clearTimeout(timer);
+  }, [loading]);
   useEffect(() => {
     if (!blockedUntil) return;
     const timer = setInterval(() => { const current = Date.now(); setNow(current); if (current >= blockedUntil) { clearInterval(timer); setBlockedUntil(0); setError(''); setAttemptsRemaining(null); } }, 1000);
@@ -67,6 +73,7 @@ export default function Login() {
               {error}
             </div>
           )}
+          {connecting && <p role="status" className="text-sm text-slate-500">Máy chủ đang khởi động, vui lòng chờ trong giây lát...</p>}
           {secondsLeft > 0 ? <p role="status" className="text-sm text-amber-800">Bạn có thể thử đăng nhập lại sau {Math.floor(secondsLeft / 60)} phút {secondsLeft % 60} giây.</p>
             : attemptsRemaining !== null && attemptsRemaining > 0 && <p role="status" className="text-sm text-slate-500">Còn {attemptsRemaining} lần thử trước khi phải chờ 5 phút.</p>}
 

@@ -4,6 +4,7 @@ import { authService } from './api/auth.js';
 import { apiSession, invalidateApiSession, requireCurrentSession, setApiToken } from '../../lib/session.js';
 import { clearPurchaseSession, syncPurchaseSession } from '../tabs/purchaseSession.js';
 import { clearCartSession, prepareCartLogin, completeCartLogin } from '../cart/cartStorage.js';
+import { warmBackend } from '../../lib/backend.js';
 
 import { AuthContext } from './context.js';
 
@@ -34,6 +35,9 @@ export function AuthProvider({ children }) {
     clearPurchaseSession();
     localStorage.removeItem('token'); localStorage.removeItem('user'); setApiToken(null);
     setToken(null); setUser(null); setVerifiedToken(null); setSessionError('');
+  }, []);
+  useEffect(() => {
+    warmBackend();
   }, []);
   useEffect(() => {
     const changed = () => {
@@ -94,6 +98,7 @@ export function AuthProvider({ children }) {
   });
 
   const login = async (email, password) => {
+    await warmBackend();
     const res = await authService.login({ email, password });
     const { token: newToken, user: userData } = res.data;
     const guestCart = prepareCartLogin();

@@ -22,6 +22,9 @@ function createApp() {
     const storageOrigins = require('./shared/storage/objects.js').enabled() && process.env.B2_ENDPOINT
         ? [new URL(process.env.B2_ENDPOINT).origin] : [];
     app.get('/health/live', (req, res) => res.json({ status: 'ok' }));
+    // Vercel rewrites /api/* to this service. Keep a public liveness alias so
+    // the frontend can wake an idle instance before the user submits login.
+    app.get('/api/health/live', (req, res) => res.json({ status: 'ok' }));
     app.get('/health/ready', (req, res) => {
         const ready = require('mongoose').connection.readyState === 1;
         res.status(ready ? 200 : 503).json({ status: ready ? 'ready' : 'not-ready' });
