@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Button, Card, Input, Modal } from '../../../components/ui/index.jsx';
 import { tabStore, orderToken, purchaseDraft, finishPurchase } from '../api/tabStore.js';
-import { FileMusic, Mail, QrCode, ShoppingCart } from 'lucide-react';
+import { FileMusic, Mail, QrCode, Search, ShoppingCart, X } from 'lucide-react';
 import SEO from '../../../components/SEO.jsx';
 import { useCart } from '../../cart/context.js';
 import useRemoteData from '../../../hooks/useRemoteData.js';
@@ -14,6 +14,14 @@ export default function TabShop() {
   const [revision, setRevision] = useState(0);
   const result = useRemoteData(String(revision), tabStore.list);
   const products = result.data || [], { loading } = result;
+  const [search, setSearch] = useState('');
+  const [category, setCategory] = useState('all');
+  const filteredProducts = useMemo(() => {
+    const normalize = value => String(value || '').toLocaleLowerCase('vi').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').trim();
+    const query = normalize(search);
+    return products.filter(product => (category === 'all' || product.category === category)
+      && (!query || normalize(`${product.title} ${product.description} ${product.category}`).includes(query)));
+  }, [products, search, category]);
   const [error, setError] = useState('');
   const [selected, setSelected] = useState(null);
   const [email, setEmail] = useState('');
@@ -37,8 +45,19 @@ export default function TabShop() {
     <SEO path="/tabs" />
     <div className="max-w-2xl"><p className="eyebrow">TAB GUITAR & BẢN NHẠC</p><h1 className="editorial-heading text-4xl sm:text-5xl">Chọn bản nhạc bạn muốn chơi</h1><p className="text-gray-500 mt-4">Thêm nhiều tab / bản nhạc vào giỏ hoặc mua ngay không cần tài khoản. Thanh toán một QR và nhận đủ tài liệu, video đánh mẫu trong một email.</p></div>
     <div className="grid sm:grid-cols-3 gap-5 py-5 border-y border-border">{[[FileMusic, 'Chọn tab hoặc bản nhạc'], [QrCode, 'Thanh toán QR tự xác nhận'], [Mail, 'Nhận tài liệu & video qua email']].map(entry => { const [Icon, text] = entry; return <div key={text} className="flex gap-3 items-center"><Icon className="w-5 h-5 text-primary shrink-0" /><span className="text-sm">{text}</span></div>; })}</div>
+    {!result.error && !loading && products.length > 0 && <section aria-label="Tìm kiếm tab và bản nhạc" className="space-y-4">
+      <div className="grid sm:grid-cols-[minmax(0,1fr)_220px] gap-3 items-end">
+        <Input aria-label="Tìm theo tên bài hát hoặc mô tả" placeholder="Tìm tên bài hát, tab, bản nhạc..." icon={Search} value={search} onChange={event => setSearch(event.target.value)} />
+        <label className="block text-sm font-medium text-gray-700">Loại tài liệu
+          <select aria-label="Lọc theo loại tài liệu" className="mt-1.5 block w-full rounded-lg border border-gray-200 bg-white px-3 py-3 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-primary/30" value={category} onChange={event => setCategory(event.target.value)}>
+            <option value="all">Tất cả</option><option value="tab">Tab guitar</option><option value="sheet">Bản nhạc</option>
+          </select>
+        </label>
+      </div>
+      {(search || category !== 'all') && <div className="flex items-center justify-between gap-3 text-sm text-gray-500"><span>{filteredProducts.length} kết quả</span><button type="button" className="inline-flex items-center gap-1 text-primary hover:underline" onClick={() => { setSearch(''); setCategory('all'); }}>Xóa bộ lọc <X className="w-4 h-4" /></button></div>}
+    </section>}
     {error && !selected && <p role="alert" className="text-red-600">{error}</p>}
-    {result.error ? <Card className="p-6 space-y-4"><p role="alert" className="text-red-700">{result.error}</p><Button variant="secondary" onClick={() => setRevision(value => value + 1)}>Tải lại tab & bản nhạc</Button></Card> : loading ? <p role="status" aria-busy="true">Đang tải tab & bản nhạc...</p> : !products.length ? <Card className="p-10 text-center text-gray-500">Các tab và bản nhạc đang được cập nhật. Vui lòng quay lại sau.</Card> : <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">{products.map(product => <Card hover key={product._id} data-tab-product={product._id} className="overflow-hidden flex flex-col">
+    {result.error ? <Card className="p-6 space-y-4"><p role="alert" className="text-red-700">{result.error}</p><Button variant="secondary" onClick={() => setRevision(value => value + 1)}>Tải lại tab & bản nhạc</Button></Card> : loading ? <p role="status" aria-busy="true">Đang tải tab & bản nhạc...</p> : !products.length ? <Card className="p-10 text-center text-gray-500">Các tab và bản nhạc đang được cập nhật. Vui lòng quay lại sau.</Card> : !filteredProducts.length ? <Card className="p-10 text-center text-gray-500">Không tìm thấy tab hoặc bản nhạc phù hợp. Thử đổi từ khóa hoặc bộ lọc.</Card> : <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">{filteredProducts.map(product => <Card hover key={product._id} data-tab-product={product._id} className="overflow-hidden flex flex-col">
       <ProductImage src={product.image} title={product.title} className="aspect-[4/3] border-b border-border" />
       <div className="p-5 sm:p-6 space-y-4 flex flex-col flex-1">
       <div className="text-[11px] uppercase tracking-widest text-primary">{product.category === 'sheet' ? 'Bản nhạc' : 'Tab guitar'}</div><h2 className="text-xl font-semibold break-words [overflow-wrap:anywhere]">{product.title}</h2><p className="text-gray-500 text-sm whitespace-pre-wrap break-words [overflow-wrap:anywhere] flex-1">{product.description}</p><p className="text-2xl font-semibold tracking-tight">{product.price.toLocaleString('vi-VN')}đ</p><p className="text-xs text-gray-500">Bao gồm file tài liệu và video đánh mẫu</p>
