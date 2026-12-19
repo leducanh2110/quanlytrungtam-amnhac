@@ -75,8 +75,8 @@ export default function ManageCourses() {
     return () => clearTimeout(timer);
   }, [search]);
 
-  const openCreate = () => { setTeacherRequest(value => value + 1); setEditing(null); setImageSelection(null); setImageError(''); setFormError(''); setSuccess(''); reset({ title: '', description: '', price: 0, duration: '', teacherId: '', category: '', published: true }); setModalOpen(true); };
-  const openEdit = (c) => { setTeacherRequest(value => value + 1); setEditing(c); setImageSelection(null); setImageError(''); setFormError(''); setSuccess(''); reset({ title: c.title, description: c.description, price: c.price, duration: c.duration, teacherId: c.teacherId || '', category: c.category?._id || c.category || '', published: (c.onlineFormats || ['self_paced']).includes('self_paced') }); setModalOpen(true); };
+  const openCreate = () => { setTeacherRequest(value => value + 1); setEditing(null); setImageSelection(null); setImageError(''); setFormError(''); setSuccess(''); reset({ title: '', description: '', price: 0, teacherId: '', category: '', published: true }); setModalOpen(true); };
+  const openEdit = (c) => { setTeacherRequest(value => value + 1); setEditing(c); setImageSelection(null); setImageError(''); setFormError(''); setSuccess(''); reset({ title: c.title, description: c.description, price: c.price, teacherId: c.teacherId || '', category: c.category?._id || c.category || '', published: (c.onlineFormats || ['self_paced']).includes('self_paced') }); setModalOpen(true); };
 
   const onSubmit = async (data) => {
     if (teacherResult.loading || teacherResult.error) return;
@@ -105,7 +105,6 @@ export default function ManageCourses() {
     { key: 'title', title: 'Tên khóa học', render: (title, row) => <div className="flex items-center gap-3 min-w-52"><CourseImage src={row.image} title={title} compact className="h-12 w-20 shrink-0 rounded-md border border-border" /><span className="font-medium">{title}</span></div> },
     { key: 'category', title: 'Danh mục', render: value => value?.name ? <Badge variant="primary">{value.name}</Badge> : 'Chưa phân loại' },
     { key: 'price', title: 'Giá', render: (val) => val ? `${val.toLocaleString('vi-VN')}đ` : 'Miễn phí' },
-    { key: 'duration', title: 'Thời lượng', render: (val) => val || '—' },
     { key: 'teacherName', title: 'Giảng viên', render: (val) => val || 'Chưa phân công' },
     {
       key: '_id', title: '',
@@ -151,10 +150,7 @@ export default function ManageCourses() {
           <Select label="Danh mục" aria-label="Danh mục khóa học" disabled={categoryResult.loading || !!categoryError} {...register('category')}
             options={[{ value: '', label: 'Chưa phân loại' }, ...categories.map(category => ({ value: category._id, label: category.name }))]} />
           {categoryError && <p role="alert" className="text-sm text-red-600">{categoryError} Hãy đóng form và tải lại danh sách.</p>}
-          <div className="grid grid-cols-2 gap-4">
-            <Input label="Giá (VNĐ)" type="number" min="0" step="1" error={errors.price?.message} {...register('price', { valueAsNumber: true, required: 'Bắt buộc', min: { value: 0, message: 'Giá không được âm.' }, validate: value => Number.isSafeInteger(value) || 'Giá phải là số nguyên.' })} />
-            <Input label="Thời lượng" placeholder="3 tháng" {...register('duration')} />
-          </div>
+          <Input label="Giá (VNĐ)" type="number" min="0" step="1" error={errors.price?.message} {...register('price', { valueAsNumber: true, required: 'Bắt buộc', min: { value: 0, message: 'Giá không được âm.' }, validate: value => Number.isSafeInteger(value) || 'Giá phải là số nguyên.' })} />
           <Controller name="teacherId" control={control} render={({ field }) => <TeacherSelect result={teacherResult} {...field} disabled={saving} />} />
           {editing?.teacherNeedsSelection && <p className="text-xs text-amber-700">Khóa học chưa liên kết với tài khoản giảng viên hợp lệ. Vui lòng chọn lại từ danh sách hoặc để Chưa phân công.</p>}
           <fieldset className="space-y-2"><legend className="text-sm font-medium mb-2">Hình thức online hỗ trợ</legend>

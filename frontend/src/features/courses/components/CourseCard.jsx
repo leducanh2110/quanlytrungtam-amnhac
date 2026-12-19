@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Clock, Video, ArrowUpRight } from 'lucide-react';
+import { Video, ArrowUpRight } from 'lucide-react';
 import { Badge, Card } from '../../../components/ui/index.jsx';
 import AddToCartButton from '../../cart/components/AddToCartButton.jsx';
 import CourseImage from './CourseImage.jsx';
@@ -15,7 +15,7 @@ export default function CourseCard({ course, priority = false }) {
     </div>
     <div className="flex-1 flex flex-col gap-4">
       <div><Link className="text-xl leading-snug font-medium tracking-tight text-slate-900 hover:text-primary" to={`/courses/${course.slug || course._id}`}>{course.title}</Link><p className="text-sm text-slate-500 mt-3 line-clamp-2">{course.description || 'Khám phá nội dung và tài liệu tự học.'}</p></div>
-      <div className="flex flex-wrap gap-3 text-xs text-slate-500">{course.duration && <span className="flex items-center gap-1.5"><Clock className="w-3.5 h-3.5" />{course.duration}</span>}{course.teacherName && <span>GV: {course.teacherName}</span>}</div>
+      <div className="flex flex-wrap gap-3 text-xs text-slate-500">{course.teacherName && <span>GV: {course.teacherName}</span>}</div>
       <div className="flex flex-wrap gap-2">{selfPaced && <Badge><Video className="w-3 h-3 mr-1" />Video & tài liệu</Badge>}</div>
       <div className="mt-auto border-t border-border pt-5"><div className="flex flex-wrap items-center justify-between gap-2"><strong className="text-xl font-semibold tracking-tight">{selfPaced ? course.price ? `${course.price.toLocaleString('vi-VN')}đ` : 'Miễn phí' : 'Hiện chưa mở bán'}</strong><Link to={`/courses/${course.slug || course._id}`} className="text-xs font-medium text-primary py-2">Xem chi tiết →</Link></div></div>
       <AddToCartButton course={course} className="w-full" />

@@ -11,7 +11,6 @@ const rules = partial => [
     body('applicableCourses').optional().isArray({ max: 200 }),
     body('applicableCourses.*').isString().bail().isMongoId(),
     ...['startDate', 'endDate'].map(key => body(key).optional({ values: 'null' }).isISO8601()),
-    body('isActive').optional().isBoolean({ strict: true }),
 ];
 router.use(protect);
 router.post('/validate', customerOnly,

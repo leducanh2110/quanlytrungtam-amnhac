@@ -2,7 +2,7 @@ const Coupon = require('./coupon.model.js');
 const Course = require('../courses/model.js');
 const coupons = require('./coupons.js');
 const endpoint = require('../../shared/utils/endpoint.js');
-const fields = ['code', 'discountType', 'discountValue', 'minOrderAmount', 'maxDiscount', 'usageLimit', 'applicableCourses', 'startDate', 'endDate', 'isActive'];
+const fields = ['code', 'discountType', 'discountValue', 'minOrderAmount', 'maxDiscount', 'usageLimit', 'applicableCourses', 'startDate', 'endDate'];
 const data = body => Object.fromEntries(fields.filter(key => body[key] !== undefined).map(key => [key, body[key]]));
 
 exports.getAll = endpoint(async (req, res) => res.json(await Coupon.find().populate('applicableCourses', 'title').sort({ createdAt: -1 })));

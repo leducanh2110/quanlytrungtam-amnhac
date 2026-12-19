@@ -3,10 +3,10 @@ const fail = message => { const error = new Error(message); error.status = 400; 
 
 const quote = async (code, userId, courses) => {
     const coupon = await Coupon.findOne({ code: String(code).trim().toUpperCase() });
-    if (!coupon || !coupon.isActive) fail('Mã giảm giá không tồn tại hoặc đã tắt.');
+    if (!coupon) fail('Mã giảm giá không tồn tại.');
     const now = new Date();
     if (coupon.startDate && coupon.startDate > now) fail('Mã giảm giá chưa đến ngày sử dụng.');
-    if (coupon.endDate && coupon.endDate < now) fail('Mã giảm giá đã hết hạn.');
+    if (coupon.endDate && coupon.endDate <= now) fail('Mã giảm giá đã hết hạn.');
     const active = (coupon.reservations || []).filter(entry => entry.expiresAt > now);
     if (coupon.usageLimit != null && coupon.usedCount + active.length >= coupon.usageLimit) fail('Mã giảm giá đã hết lượt sử dụng.');
     if (coupon.usedBy.some(entry => String(entry.user) === String(userId)) || active.some(entry => String(entry.user) === String(userId))) fail('Bạn đã sử dụng hoặc đang có đơn giữ mã giảm giá này.');
@@ -26,12 +26,12 @@ const quote = async (code, userId, courses) => {
 // A single atomic update enforces both the global limit and one use per buyer.
 const reserve = async (coupon, userId, checkoutId) => {
     const now = new Date();
-    const reserved = await Coupon.findOneAndUpdate({ _id: coupon._id, isActive: true, updatedAt: coupon.updatedAt,
+    const reserved = await Coupon.findOneAndUpdate({ _id: coupon._id, updatedAt: coupon.updatedAt,
         'usedBy.user': { $ne: userId },
         reservations: { $not: { $elemMatch: { user: userId, expiresAt: { $gt: now } } } },
         $and: [
             { $or: [{ startDate: null }, { startDate: { $lte: now } }] },
-            { $or: [{ endDate: null }, { endDate: { $gte: now } }] },
+            { $or: [{ endDate: null }, { endDate: { $gt: now } }] },
             { $or: [{ usageLimit: null }, { $expr: { $lt: [{ $add: ['$usedCount', { $size: { $filter: {
                 input: { $ifNull: ['$reservations', []] }, as: 'reservation', cond: { $gt: ['$$reservation.expiresAt', now] },
             } } }] }, '$usageLimit'] } }] },

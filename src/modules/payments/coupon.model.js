@@ -13,7 +13,6 @@ const schema = new mongoose.Schema({
     applicableCourses: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Course' }],
     startDate: Date,
     endDate: Date,
-    isActive: { type: Boolean, default: true },
 }, { timestamps: true });
 schema.pre('validate', function () {
     if (this.discountType === 'percentage' && this.discountValue > 100) this.invalidate('discountValue', 'Phần trăm giảm phải từ 0 đến 100.');

@@ -4,7 +4,7 @@ import { Button, Input, Select, Modal, Table, Badge } from '../../../components/
 import { couponService } from '../api/coupon.js';
 import { courseService } from '../../courses/api/course.js';
 
-const initial = { code: '', discountType: 'percentage', discountValue: 20, minOrderAmount: 0, maxDiscount: '', usageLimit: '', applicableCourses: [], startDate: '', endDate: '', isActive: true };
+const initial = { code: '', discountType: 'percentage', discountValue: 20, minOrderAmount: 0, maxDiscount: '', usageLimit: '', applicableCourses: [], startDate: '', endDate: '' };
 const localDate = value => {
   if (!value) return '';
   const date = new Date(value);
@@ -21,6 +21,7 @@ export default function ManageCoupons() {
   const [error, setError] = useState('');
   const [formError, setFormError] = useState('');
   const [notice, setNotice] = useState('');
+  const [now, setNow] = useState(Date.now);
   const load = useCallback(async () => {
     setLoading(true); setError('');
     try { const [c, all] = await Promise.all([couponService.getAll(), courseService.getAll()]); setCoupons(c.data); setCourses(all.data); }
@@ -28,6 +29,7 @@ export default function ManageCoupons() {
     finally { setLoading(false); }
   }, []);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(timer); }, []);
   const field = (key, value) => setForm(current => ({ ...current, [key]: value }));
   const open = coupon => {
     setFormError(''); setNotice('');
@@ -61,7 +63,13 @@ export default function ManageCoupons() {
       { key: 'discountValue', title: 'Giá trị', render: (value, row) => row.discountType === 'percentage' ? `${value}%${row.maxDiscount != null ? ` (tối đa ${money(row.maxDiscount)})` : ''}` : money(value) },
       { key: 'endDate', title: 'Hết hạn', render: value => value ? new Date(value).toLocaleString('vi-VN') : 'Không giới hạn' },
       { key: 'usedCount', title: 'Đã dùng / Tổng', render: (value, row) => `${value} / ${row.usageLimit ?? '∞'}` },
-      { key: 'isActive', title: 'Trạng thái', render: (value, row) => <div className="space-y-2"><Badge variant={value ? 'success' : 'default'}>{value ? 'Đang bật' : 'Đã tắt'}</Badge><Button size="sm" variant="secondary" disabled={busy} onClick={() => action(() => couponService.update(row._id, { isActive: !value }))}>{value ? 'Tắt' : 'Bật'}</Button></div> },
+      { key: 'status', title: 'Trạng thái', render: (_, row) => {
+        const expired = row.endDate && new Date(row.endDate).getTime() <= now;
+        const exhausted = row.usageLimit != null && row.usedCount >= row.usageLimit;
+        const notStarted = row.startDate && new Date(row.startDate).getTime() > now;
+        const label = expired ? 'Hết hạn' : exhausted ? 'Hết lượt sử dụng' : notStarted ? 'Chưa đến hạn' : 'Còn hạn';
+        return <Badge variant={expired || exhausted ? 'default' : notStarted ? 'default' : 'success'}>{label}</Badge>;
+      } },
       { key: '_id', title: 'Thao tác', render: (_, row) => <div className="flex gap-2"><Button size="sm" variant="outline" disabled={busy} onClick={() => open(row)}>Sửa</Button><Button size="sm" variant="danger" disabled={busy} onClick={() => { if (confirm(`Xóa mã ${row.code}?`)) action(() => couponService.delete(row._id)); }}>Xóa</Button></div> },
     ]} />
     <Modal isOpen={!!form} onClose={() => !busy && setForm(null)} title={form?._id ? 'Sửa mã giảm giá' : 'Thêm mã giảm giá'} size="lg">
@@ -73,7 +81,6 @@ export default function ManageCoupons() {
           <Input label="Đơn tối thiểu (VNĐ)" type="number" min="0" step="1" required value={form.minOrderAmount} onChange={e => field('minOrderAmount', e.target.value)} />
           <Input label="Giảm tối đa cho mã % (để trống: không giới hạn)" type="number" min="0" step="1" value={form.maxDiscount} onChange={e => field('maxDiscount', e.target.value)} />
           <Input label="Tổng lượt dùng (để trống: không giới hạn)" type="number" min="1" step="1" value={form.usageLimit} onChange={e => field('usageLimit', e.target.value)} />
-          <label className="flex items-center gap-2"><input type="checkbox" checked={form.isActive} onChange={e => field('isActive', e.target.checked)} />Bật mã giảm giá</label>
           <Input label="Bắt đầu" type="datetime-local" value={form.startDate} onChange={e => field('startDate', e.target.value)} />
           <Input label="Kết thúc" type="datetime-local" min={form.startDate || undefined} value={form.endDate} onChange={e => field('endDate', e.target.value)} />
         </div>
