@@ -22,6 +22,9 @@ export function chatClient(token, guestToken) {
     messages: (id, before, request) => client.get(`/${id}/messages`, { ...request, ...config, params: before ? { before } : {} }),
     send: (id, text, clientId) => client.post(`/${id}/messages`, { text, clientId }, config),
     read: (id, messageId) => client.post(`/${id}/read`, { messageId }, config),
+    edit: (id, messageId, text) => client.patch(`/${id}/messages/${messageId}`, { text }, config),
+    recall: (id, messageId) => client.post(`/${id}/messages/${messageId}/recall`, {}, config),
+    deleteConversation: id => client.delete(`/${id}`, config),
   };
 }
 

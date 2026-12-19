@@ -15,7 +15,8 @@ const identityFilter = req => req.user ? { user: req.user.id }
     : guestHash(req) ? { guestHash: guestHash(req), user: { $exists: false } } : null;
 const serialize = message => ({ _id: message._id, conversation: message.conversation,
     clientId: message.clientId, authorType: message.authorType, senderName: message.senderName,
-    text: message.text, sentAt: message.sentAt });
+    text: message.recalledAt ? '' : message.text, sentAt: message.sentAt,
+    editedAt: message.editedAt, recalledAt: message.recalledAt });
 const owned = async req => {
     const identity = req.user?.role === 'admin' ? {} : identityFilter(req);
     return identity ? Conversation.findOne({ _id: req.params.id, ...identity }) : null;
@@ -113,6 +114,37 @@ exports.read = endpoint(async (req, res) => {
     await Conversation.updateOne({ _id: thread._id }, { $max: { [field]: message._id } });
     events.publish(thread._id, 'read');
     res.json({ success: true });
+});
+
+exports.edit = endpoint(async (req, res) => {
+    const thread = await owned(req);
+    if (!thread) return res.status(404).json({ message: 'Không tìm thấy hội thoại của bạn.' });
+    const admin = req.user?.role === 'admin';
+    const message = await Message.findOne({ _id: req.params.messageId, conversation: thread._id,
+        authorType: admin ? 'admin' : 'participant' });
+    if (!message) return res.status(404).json({ message: 'Không tìm thấy tin nhắn của bạn.' });
+    if (message.recalledAt) return res.status(400).json({ message: 'Tin nhắn đã được thu hồi.' });
+    message.text = req.body.text.trim(); message.editedAt = new Date(); await message.save();
+    events.publish(thread._id, 'message'); res.json(serialize(message));
+});
+
+exports.recall = endpoint(async (req, res) => {
+    const thread = await owned(req);
+    if (!thread) return res.status(404).json({ message: 'Không tìm thấy hội thoại của bạn.' });
+    const admin = req.user?.role === 'admin';
+    const message = await Message.findOne({ _id: req.params.messageId, conversation: thread._id,
+        authorType: admin ? 'admin' : 'participant' });
+    if (!message) return res.status(404).json({ message: 'Không tìm thấy tin nhắn của bạn.' });
+    if (!message.recalledAt) { message.recalledAt = new Date(); message.text = ''; await message.save(); }
+    events.publish(thread._id, 'message'); res.json(serialize(message));
+});
+
+exports.deleteConversation = endpoint(async (req, res) => {
+    const thread = await owned(req);
+    if (!thread) return res.status(404).json({ message: 'Không tìm thấy hội thoại của bạn.' });
+    await Message.deleteMany({ conversation: thread._id });
+    await Conversation.deleteOne({ _id: thread._id });
+    events.publish(thread._id, 'deleted'); res.json({ success: true });
 });
 
 exports.stream = endpoint(async (req, res) => {

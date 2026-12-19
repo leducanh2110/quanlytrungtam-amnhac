@@ -17,4 +17,8 @@ router.post('/:id/messages', limit, mongoIdParam(),
     body('text').isString().bail().trim().isLength({ min: 1, max: 4000 }),
     body('clientId').isString().bail().matches(/^[a-f0-9-]{36}$/i), handleValidation, controller.send);
 router.post('/:id/read', mongoIdParam(), body('messageId').isMongoId(), handleValidation, controller.read);
+router.patch('/:id/messages/:messageId', mongoIdParam(), body('messageId').isMongoId(),
+    body('text').isString().bail().trim().isLength({ min: 1, max: 4000 }), handleValidation, controller.edit);
+router.post('/:id/messages/:messageId/recall', mongoIdParam(), body('messageId').isMongoId(), handleValidation, controller.recall);
+router.delete('/:id', mongoIdParam(), controller.deleteConversation);
 module.exports = router;

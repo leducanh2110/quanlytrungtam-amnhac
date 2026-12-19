@@ -1,7 +1,7 @@
 import PageHeader from '../../../components/layout/PageHeader.jsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, MessageCircle, Send, CheckCheck, RefreshCw } from 'lucide-react';
+import { ArrowLeft, MessageCircle, Send, CheckCheck, RefreshCw, Pencil, RotateCcw, Trash2 } from 'lucide-react';
 import { useAuth } from '../../auth/context.js';
 import { Button, Input } from '../../../components/ui/index.jsx';
 import SEO from '../../../components/SEO.jsx';
@@ -28,6 +28,7 @@ function MessengerSession({ token, guest, setGuest, admin, publicPage, embedded 
   const [selected, setSelected] = useState(null);
   const [conversation, setConversation] = useState({ id: null, messages: [], hasMore: false, otherReadId: null });
   const [text, setText] = useState('');
+  const [editingId, setEditingId] = useState(null);
   const [error, setError] = useState('');
   const [loadError, setLoadError] = useState('');
   const [ready, setReady] = useState(false);
@@ -110,6 +111,15 @@ function MessengerSession({ token, guest, setGuest, admin, publicPage, embedded 
     event.preventDefault(); const value = text.trim();
     if (!value || !id || busy) return;
     setBusy(true); setError('');
+    if (editingId) {
+      try {
+        const { data } = await api.edit(id, editingId, value);
+        setConversation(current => ({ ...current, messages: current.messages.map(item => item._id === data._id ? data : item) }));
+        setText(''); setEditingId(null);
+      } catch (err) { setError(err.response?.data?.message || 'Không sửa được tin nhắn.'); }
+      finally { setBusy(false); }
+      return;
+    }
     if (!pendingSend.current || pendingSend.current.text !== value || pendingSend.current.id !== id) {
       pendingSend.current = { text: value, id, clientId: crypto.randomUUID() };
     }
@@ -120,6 +130,24 @@ function MessengerSession({ token, guest, setGuest, admin, publicPage, embedded 
       setText(''); pendingSend.current = null;
       await refresh().catch(() => setLoadError('Tin nhắn đã gửi. Chưa thể cập nhật hộp thư, hệ thống sẽ thử lại.'));
     } catch (err) { setError(err.response?.data?.message || 'Chưa gửi được tin nhắn. Nội dung vẫn được giữ; bạn có thể thử lại.'); }
+    finally { setBusy(false); }
+  };
+  const recall = async message => {
+    if (!window.confirm('Thu hồi tin nhắn này?')) return;
+    setBusy(true); setError('');
+    try { const { data } = await api.recall(id, message._id); setConversation(current => ({ ...current, messages: current.messages.map(item => item._id === data._id ? data : item) })); }
+    catch (err) { setError(err.response?.data?.message || 'Không thu hồi được tin nhắn.'); }
+    finally { setBusy(false); }
+  };
+  const deleteConversation = async () => {
+    if (!id || !window.confirm('Xóa toàn bộ đoạn chat này? Tin nhắn sẽ bị xóa vĩnh viễn.')) return;
+    setBusy(true); setError('');
+    try {
+      await api.deleteConversation(id);
+      setConversation({ id: null, messages: [], hasMore: false, otherReadId: null }); loadedId.current = null;
+      if (admin) { setSelected(null); const { data } = await api.inbox(group); setInbox({ ...data, group }); }
+      else { const { data } = await api.session(token ? {} : { name: guest?.name, email: guest?.email }); setSession(data); }
+    } catch (err) { setError(err.response?.data?.message || 'Không xóa được đoạn chat.'); }
     finally { setBusy(false); }
   };
   const older = async () => {
@@ -159,7 +187,7 @@ function MessengerSession({ token, guest, setGuest, admin, publicPage, embedded 
       <section className={`min-h-0 flex flex-col ${admin && !selected ? 'hidden md:flex' : ''}`}>
         <header className="border-b border-slate-100 px-4 sm:px-6 py-4 flex items-center gap-3">
           {admin && <button aria-label="Quay lại hộp thư" type="button" className="md:hidden p-2" disabled={busy} onClick={() => setSelected(null)}><ArrowLeft className="w-5 h-5" /></button>}
-          <span className="w-10 h-10 shrink-0 bg-blue-100 text-blue-700 font-bold rounded-full flex items-center justify-center">{admin ? (selected?.name || 'K').charAt(0).toUpperCase() : 'G'}</span><div className="min-w-0"><h2 className="font-semibold truncate">{admin ? selected?.name || 'Chọn một hội thoại' : 'Admin · DAT Music Center'}</h2><p className="text-xs text-slate-500 truncate">{admin ? selected?.email : connection === 'connected' ? 'Cập nhật tin nhắn trực tiếp' : 'Đang kết nối, tin nhắn được lưu an toàn'}</p></div>
+          <span className="w-10 h-10 shrink-0 bg-blue-100 text-blue-700 font-bold rounded-full flex items-center justify-center">{admin ? (selected?.name || 'K').charAt(0).toUpperCase() : 'G'}</span><div className="min-w-0 flex-1"><h2 className="font-semibold truncate">{admin ? selected?.name || 'Chọn một hội thoại' : 'Admin · DAT Music Center'}</h2><p className="text-xs text-slate-500 truncate">{admin ? selected?.email : connection === 'connected' ? 'Cập nhật tin nhắn trực tiếp' : 'Đang kết nối, tin nhắn được lưu an toàn'}</p></div>{id && <Button type="button" variant="ghost" size="sm" disabled={busy} aria-label="Xóa đoạn chat" onClick={deleteConversation}><Trash2 className="w-4 h-4" /><span className="hidden sm:inline">Xóa đoạn chat</span></Button>}
         </header>
         {loadError && <div role="alert" className="p-3 bg-amber-50 text-amber-800 text-sm flex items-center gap-2"><span className="flex-1">{loadError}</span><Button variant="ghost" size="sm" aria-label="Tải lại tin nhắn" onClick={() => (admin ? refresh() : start(token ? {} : { name: guest?.name, email: guest?.email })).catch(() => {})}><RefreshCw className="w-4 h-4" /></Button></div>}
         <div ref={viewport} className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-4 bg-background" role="log" aria-label="Tin nhắn" aria-live="polite" onScroll={event => {
@@ -171,7 +199,7 @@ function MessengerSession({ token, guest, setGuest, admin, publicPage, embedded 
             {shown.map(message => {
               const own = admin ? message.authorType === 'admin' : message.authorType !== 'admin';
               const read = own && conversation.otherReadId && message._id <= conversation.otherReadId;
-              return <div key={message._id} className={`flex flex-col ${own ? 'items-end' : 'items-start'}`}><div className={`max-w-[88%] sm:max-w-[75%] rounded-lg px-4 py-3 ${own ? 'bg-blue-600 text-white rounded-br-md' : 'bg-white border border-slate-200 text-slate-800 rounded-bl-md'}`}><p className="text-xs mb-1 opacity-75">{message.senderName}</p><p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{message.text}</p></div><p className="text-xs text-slate-400 mt-1.5 flex items-center gap-1">{time(message.sentAt)}{own && <><CheckCheck className={`w-3.5 h-3.5 ${read ? 'text-blue-600' : ''}`} />{read ? 'Đã xem' : 'Đã gửi'}</>}</p></div>;
+              return <div key={message._id} className={`flex flex-col ${own ? 'items-end' : 'items-start'}`}><div className={`max-w-[88%] sm:max-w-[75%] rounded-lg px-4 py-3 ${own ? 'bg-blue-600 text-white rounded-br-md' : 'bg-white border border-slate-200 text-slate-800 rounded-bl-md'}`}><p className="text-xs mb-1 opacity-75">{message.senderName}</p><p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{message.recalledAt ? 'Tin nhắn đã được thu hồi' : message.text}</p></div><p className="text-xs text-slate-400 mt-1.5 flex items-center gap-1">{time(message.sentAt)}{message.editedAt && !message.recalledAt && ' · Đã sửa'}{own && <><CheckCheck className={`w-3.5 h-3.5 ${read ? 'text-blue-600' : ''}`} />{read ? 'Đã xem' : 'Đã gửi'}</>}</p>{own && !message.recalledAt && <div className="flex gap-1 mt-1"><button type="button" disabled={busy} className="text-xs text-slate-500 hover:text-blue-700 flex items-center gap-1" onClick={() => { setEditingId(message._id); setText(message.text); }}><Pencil className="w-3 h-3" />Sửa</button><button type="button" disabled={busy} className="text-xs text-slate-500 hover:text-red-700 flex items-center gap-1" onClick={() => recall(message)}><RotateCcw className="w-3 h-3" />Thu hồi</button></div>}</div>;
             })}
           </>}
         </div>
@@ -180,7 +208,7 @@ function MessengerSession({ token, guest, setGuest, admin, publicPage, embedded 
           <textarea aria-label="Nhập tin nhắn" placeholder={admin ? 'Nhập tin nhắn phản hồi...' : 'Nhập tin nhắn cho admin...'} rows={2} maxLength={4000} disabled={!id || busy} value={text} onChange={event => setText(event.target.value)} onKeyDown={event => {
             if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form.requestSubmit(); }
           }} className="min-w-0 flex-1 resize-none bg-slate-50 border border-slate-200 rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-blue-100 disabled:opacity-50" />
-          <Button type="submit" aria-label="Gửi tin nhắn" disabled={!id || !text.trim()} loading={busy}><Send className="w-5 h-5" /><span className="hidden sm:inline">Gửi</span></Button>
+          {editingId && <Button type="button" variant="ghost" disabled={busy} onClick={() => { setEditingId(null); setText(''); }}>Hủy</Button>}<Button type="submit" aria-label={editingId ? 'Lưu tin nhắn' : 'Gửi tin nhắn'} disabled={!id || !text.trim()} loading={busy}><Send className="w-5 h-5" /><span className="hidden sm:inline">{editingId ? 'Lưu' : 'Gửi'}</span></Button>
         </form>
       </section>
     </div>}

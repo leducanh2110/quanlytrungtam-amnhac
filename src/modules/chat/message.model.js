@@ -6,6 +6,8 @@ const schema = new mongoose.Schema({
     authorType: { type: String, enum: ['admin', 'participant'], required: true },
     senderName: { type: String, required: true },
     text: { type: String, required: true, maxlength: 4000 },
+    editedAt: Date,
+    recalledAt: Date,
     sentAt: { type: Date, default: Date.now },
 });
 schema.index({ conversation: 1, _id: -1 });
