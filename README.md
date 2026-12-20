@@ -2,7 +2,7 @@
 
 Ứng dụng web toàn phần (Full-stack) phục vụ quản lý trung tâm âm nhạc & guitar: quản lý khóa học, bài giảng, học liệu, tab nhạc, đăng ký học, thanh toán QR trực tuyến và trao đổi/hỗ trợ học viên.
 
-## Công nghệ sử dụng
+## Công nghệ sử dụng—
 
 - **Backend:** Node.js, Express, MongoDB (Mongoose), JWT Authentication
 - **Frontend:** React 19, Vite, Tailwind CSS v4, React Router, Axios, Recharts, Lucide Icons
