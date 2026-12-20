@@ -1,4 +1,4 @@
-# DAT Music Center — Hệ thống Quản lý Trung tâm Âm nhạc
+# DAT Music Center — Hệ thống Quản lý Trung tâm Âm nhạc —
 
 Ứng dụng web toàn phần (Full-stack) phục vụ quản lý trung tâm âm nhạc & guitar: quản lý khóa học, bài giảng, học liệu, tab nhạc, đăng ký học, thanh toán QR trực tuyến và trao đổi/hỗ trợ học viên.
 
