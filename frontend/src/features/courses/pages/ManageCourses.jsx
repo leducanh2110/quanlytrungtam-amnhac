@@ -146,7 +146,10 @@ export default function ManageCourses() {
             <p id="course-image-help" className="text-xs text-slate-500">JPG, PNG hoặc WebP, tối đa 5 MB. Nên dùng ảnh ngang tỉ lệ 16:9.{editing?.image ? ' Không chọn ảnh mới sẽ giữ ảnh hiện tại.' : editing ? ' Khóa học này chưa có ảnh, vui lòng bổ sung.' : ''}</p>
             <p id="course-image-error" role={imageError ? 'alert' : undefined} className="text-sm text-red-600">{imageError}</p>
           </div>
-          <Input label="Mô tả" {...register('description')} />
+          <div className="space-y-1.5">
+            <label htmlFor="course-description" className="block text-sm font-medium text-gray-700">Mô tả</label>
+            <textarea id="course-description" rows={5} maxLength={2000} className="motion-field w-full px-4 py-2.5 rounded-lg border border-gray-200 bg-white text-sm hover:border-gray-300 focus:border-primary focus:ring-2 focus:ring-primary/15 focus:outline-none resize-y" {...register('description')} />
+          </div>
           <Select label="Danh mục" aria-label="Danh mục khóa học" disabled={categoryResult.loading || !!categoryError} {...register('category')}
             options={[{ value: '', label: 'Chưa phân loại' }, ...categories.map(category => ({ value: category._id, label: category.name }))]} />
           {categoryError && <p role="alert" className="text-sm text-red-600">{categoryError} Hãy đóng form và tải lại danh sách.</p>}
